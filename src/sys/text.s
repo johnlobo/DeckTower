@@ -333,7 +333,17 @@ stdscn_color = . + 1
     ld c, #S_SMALL_NUMBERS_WIDTH
     ld b, #S_SMALL_NUMBERS_HEIGHT
     push ix
+    push iy                         ;; sys_render_drawSpriteMaskedAlignedColorizeM0_asm
+                                     ;; uses IY as scratch and does NOT restore it (only
+                                     ;; IX) — real bug hit in testing: when this runs
+                                     ;; while sys_input_generic_update (sys/input.s) is
+                                     ;; mid-dispatch, IY is that routine's own live
+                                     ;; key-table walk pointer; clobbering it here made
+                                     ;; the dispatcher resume scanning from garbage
+                                     ;; memory and jump to a random "handler" address,
+                                     ;; resetting the emulator. Save/restore it here too.
     ld ix, #transparency_table
     call sys_render_drawSpriteMaskedAlignedColorizeM0_asm
+    pop iy
     pop ix
     ret

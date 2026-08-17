@@ -985,49 +985,36 @@ gc_draw_small_digit_at:
 ;;  Modified: AF, BC, DE, HL
 ;;
 game_combat_draw_hud::
-    ld hl, #gc_hud_s1
-    ld de, #gc_hud_buf
-    call sys_text_str_copy
+    ;; STEP 1 of re-introducing icon badges (see combat.h.s) -- LIFE+SHIELD
+    ;; only, no conditional STR/DEX/WEAK/VULN/POISON yet. Test a real card
+    ;; play against this before adding anything else back.
     ld a, (pc_state+pc_life)
-    call gc_num2asc
-    xor a
-    ld (de), a
+    ld d, a
+    ld a, #ICON_LIFE
     ld b, #COMBAT_HUD_Y
     ld c, #PLAYER_X
-    call gc_draw_hud_segment
+    call gc_draw_status_icon
 
-    ld hl, #gc_hud_s1
-    ld de, #gc_hud_buf
-    call sys_text_str_copy
-    ld a, (ec_state+ec_life)
-    call gc_num2asc
-    xor a
-    ld (de), a
-    ld b, #COMBAT_HUD_Y
-    ld c, #ENEMY_X
-    call gc_draw_hud_segment
-
-    ld hl, #gc_hud_sesc
-    ld de, #gc_hud_buf
-    call sys_text_str_copy
     ld a, (pc_state+pc_block)
-    call gc_num2asc
-    xor a
-    ld (de), a
-    ld b, #COMBAT_HUD2_Y
-    ld c, #PLAYER_X
-    call gc_draw_hud_segment
+    ld d, a
+    ld a, #ICON_SHIELD
+    ld b, #COMBAT_HUD_Y
+    ld c, #(PLAYER_X+5)
+    call gc_draw_status_icon
 
-    ld hl, #gc_hud_sesc
-    ld de, #gc_hud_buf
-    call sys_text_str_copy
-    ld a, (ec_state+ec_block)
-    call gc_num2asc
-    xor a
-    ld (de), a
-    ld b, #COMBAT_HUD2_Y
+    ld a, (ec_state+ec_life)
+    ld d, a
+    ld a, #ICON_LIFE
+    ld b, #COMBAT_HUD_Y
     ld c, #ENEMY_X
-    call gc_draw_hud_segment
+    call gc_draw_status_icon
+
+    ld a, (ec_state+ec_block)
+    ld d, a
+    ld a, #ICON_SHIELD
+    ld b, #COMBAT_HUD_Y
+    ld c, #(ENEMY_X+5)
+    call gc_draw_status_icon
     ret
 
 ;;-----------------------------------------------------------------
