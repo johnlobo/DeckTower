@@ -12,7 +12,7 @@
 
 .area _DATA
 
-_game_version_string: .asciz " DECKTOWER V.071"
+_game_version_string: .asciz " DECKTOWER V.079"
 
 ;; 0 = map screen, 1 = combat screen. Space on the map switches to combat
 ;; (TEMP: always the same placeholder fight — no map->combat wiring per node
@@ -98,10 +98,9 @@ gau_combat:
                                     ;; every frame regardless flickered
    jr gau_common
 gau_combat_over:
-   ld hl, #Key_Space               ;; VICTORY/DEFEATED is on screen — Space
-   call cpct_isKeyPressed_asm      ;; returns to the map, ready for another
-   or a                            ;; fight (TEMP: same placeholder map,
-   jr z, gau_common                ;; see the map->combat TODO). No debounce
+   call cpct_isAnyKeyPressed_asm   ;; VICTORY/DEFEATED is on screen — any key
+   jr z, gau_common                ;; returns to the map, per user direction
+                                    ;; (was Space-only). No debounce
                                     ;; lock needed: this branch is only
                                     ;; reachable while combat_over=1, and the
                                     ;; transition below clears app_state in
@@ -121,19 +120,25 @@ gau_combat_over:
 
    ld a, (ec_state+ec_life)
    or a
-   jr nz, gau_return_no_advance     ;; enemy still alive: player lost, don't
-                                     ;; advance the map, just go back to it
+   jr nz, gau_defeat                ;; enemy still alive: player lost
    call game_map_confirm_move       ;; won: step onto the node just fought...
    call game_map_mark_visited       ;; ...and mark it visited (footprint icon)
-gau_return_no_advance:
    xor a
    ld (_app_state), a
-   call game_combat_init             ;; TEMP DIAGNOSTIC (V.068): moved back to
-                                      ;; the exact V.064 call site, isolating
-                                      ;; a crash-on-any-card-play bug, see
-                                      ;; combat.h.s note
+   call game_combat_init
    call sys_render_clear_front_buffer
    call game_map_render_all
+   jr gau_common
+gau_defeat:
+   xor a
+   ld (_app_state), a
+   call game_combat_init
+   call game_map_init                ;; run over on defeat: fresh map + cursor,
+                                      ;; not just back to wherever you were
+                                      ;; (user-reported bug — old code always
+                                      ;; kept the current map on any return).
+                                      ;; game_map_init ends in game_map_render_all,
+                                      ;; which already clears+redraws the screen
    jr gau_common
 gau_common:
    call cpct_waitVSYNC_asm

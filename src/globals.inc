@@ -16,6 +16,7 @@
 .globl cpct_getScreenPtr_asm
 .globl cpct_drawSprite_asm
 .globl cpct_isKeyPressed_asm
+.globl cpct_isAnyKeyPressed_asm
 .globl cpct_drawSpriteMaskedAlignedTable_asm
 .globl cpct_px2byteM0_asm
 .globl cpct_pens2pixelPatternPairM0_asm

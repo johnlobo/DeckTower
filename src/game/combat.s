@@ -94,8 +94,6 @@ gc_bc_8: .db OP_BLOCK, 3, OP_DRAW, 1, OP_END                               ;; Br
 gc_bc_9: .db OP_APPLY_STATUS_SELF, STATUS_STR, 2, OP_END                   ;; War Cry
 
 ;; HUD text pieces + scratch — see combat.h.s for the row/column layout
-gc_hud_s1:   .asciz "HP:"
-gc_hud_sesc: .asciz "BLK:"
 gc_hud_sen:  .asciz "NRG:"
 gc_hud_s3:   .asciz "/"
 gc_hud_buf: .ds 20
@@ -106,9 +104,6 @@ gc_endturn_s:    .asciz "ENTER: END TURN"
 gc_play_id:   .db 0
 gc_play_cost: .db 0
 gc_intent_val:  .db 0
-gc_intent_s_atk: .asciz "ATK:"
-gc_intent_s_blk: .asciz "BLK:"
-gc_seg_width:  .db 0
 gc_stat_icon:    .db 0
 gc_stat_val:      .db 0
 gc_stat_x:         .db 0
@@ -731,11 +726,13 @@ gc_hand_key_actions:
     .dw Key_CursorRight, game_combat_hand_next
     .dw Key_Space,       game_combat_play_selected
     .dw Key_Return,      game_combat_end_turn   ;; big alphanumeric ENTER key
-    .dw Key_Enter,       game_combat_end_turn   ;; numeric-keypad ENTER — some
-    .dw 0                                       ;; browsers/emulators map host
-                                                 ;; Enter to this one instead
-                                                 ;; (model01's menu.s hedges the
-                                                 ;; same way, see game/menu.s)
+    .dw 0                                       ;; TEMP: Key_Enter binding
+                                                 ;; removed — testing whether
+                                                 ;; double-dispatch (both
+                                                 ;; Return AND Enter matching
+                                                 ;; the same physical press)
+                                                 ;; was behind the freeze-on-
+                                                 ;; defeat bug
 
 ;;-----------------------------------------------------------------
 ;; gc_check_end (internal)
@@ -985,9 +982,6 @@ gc_draw_small_digit_at:
 ;;  Modified: AF, BC, DE, HL
 ;;
 game_combat_draw_hud::
-    ;; STEP 1 of re-introducing icon badges (see combat.h.s) -- LIFE+SHIELD
-    ;; only, no conditional STR/DEX/WEAK/VULN/POISON yet. Test a real card
-    ;; play against this before adding anything else back.
     ld a, (pc_state+pc_life)
     ld d, a
     ld a, #ICON_LIFE
@@ -1002,6 +996,36 @@ game_combat_draw_hud::
     ld c, #(PLAYER_X+5)
     call gc_draw_status_icon
 
+    ld a, (pc_state+pc_status_str)
+    or a
+    jr z, gchud_no_pstr
+    ld d, a
+    ld a, #ICON_FORCE
+    ld b, #COMBAT_HUD_Y
+    ld c, #(PLAYER_X+10)
+    call gc_draw_status_icon
+gchud_no_pstr:
+
+    ld a, (pc_state+pc_status_dex)
+    or a
+    jr z, gchud_no_pdex
+    ld d, a
+    ld a, #ICON_DEXTERITY
+    ld b, #COMBAT_HUD_Y
+    ld c, #(PLAYER_X+15)
+    call gc_draw_status_icon
+gchud_no_pdex:
+
+    ld a, (pc_state+pc_status_weak)
+    or a
+    jr z, gchud_no_pweak
+    ld d, a
+    ld a, #ICON_WEAK
+    ld b, #COMBAT_HUD_Y
+    ld c, #(PLAYER_X+20)
+    call gc_draw_status_icon
+gchud_no_pweak:
+
     ld a, (ec_state+ec_life)
     ld d, a
     ld a, #ICON_LIFE
@@ -1015,28 +1039,26 @@ game_combat_draw_hud::
     ld b, #COMBAT_HUD_Y
     ld c, #(ENEMY_X+5)
     call gc_draw_status_icon
-    ret
 
-;;-----------------------------------------------------------------
-;; gc_draw_hud_segment (internal)
-;;   Erases a strip from x to the screen's right edge and draws (gc_hud_buf)
-;;   there. Input: B=y, C=x (bytes). Modified: AF, BC, DE, HL
-gc_draw_hud_segment:
-    ld a, #80
-    sub c
-    ld (gc_seg_width), a
-    push bc
-    ld a, (gc_seg_width)
-    ld e, a
-    ld d, #9
-    call gc_erase_row
-    pop bc
-    ld de, #0xC000
-    call cpct_getScreenPtr_asm
-    ex de, hl
-    ld hl, #gc_hud_buf
-    ld c, #0
-    call sys_text_draw_string
+    ld a, (ec_state+ec_status_vuln)
+    or a
+    jr z, gchud_no_evuln
+    ld d, a
+    ld a, #ICON_VULNERABLE
+    ld b, #COMBAT_HUD_Y
+    ld c, #(ENEMY_X+10)
+    call gc_draw_status_icon
+gchud_no_evuln:
+
+    ld a, (ec_state+ec_status_poison)
+    or a
+    jr z, gchud_no_epoison
+    ld d, a
+    ld a, #ICON_POISON
+    ld b, #COMBAT_HUD_Y
+    ld c, #(ENEMY_X+15)
+    call gc_draw_status_icon
+gchud_no_epoison:
     ret
 
 ;;-----------------------------------------------------------------
@@ -1240,33 +1262,48 @@ game_combat_draw_intention::
 gdi_atk:
     ld a, b
     ld (gc_intent_val), a
-    ld hl, #gc_intent_s_atk
+    ld a, #ICON_ATTACK
     jr gdi_build
 gdi_blk:
     ld a, b
     ld (gc_intent_val), a
-    ld hl, #gc_intent_s_blk
+    ld a, #ICON_SHIELD
 gdi_build:
-    ld de, #gc_hud_buf
-    call sys_text_str_copy
-    ld a, (gc_intent_val)
-    call gc_num2asc
-    xor a
-    ld (de), a
+    ld (gc_stat_icon), a
 
     ld b, #COMBAT_INTENT_Y
     ld c, #ENEMY_X
-    ld d, #9
+    ld d, #10
     ld e, #20
     call gc_erase_row
+
     ld b, #COMBAT_INTENT_Y
     ld c, #ENEMY_X
     ld de, #0xC000
     call cpct_getScreenPtr_asm
     ex de, hl
-    ld hl, #gc_hud_buf
-    ld c, #0
-    call sys_text_draw_string
+    ld hl, #_s_small_icons_00
+    ld a, (gc_stat_icon)
+    ld bc, #(S_SMALL_ICONS_WIDTH*S_SMALL_ICONS_HEIGHT)
+gdi_icon_loop:
+    or a
+    jr z, gdi_icon_done
+    add hl, bc
+    dec a
+    jr gdi_icon_loop
+gdi_icon_done:
+    ld c, #S_SMALL_ICONS_WIDTH
+    ld b, #S_SMALL_ICONS_HEIGHT
+    call cpct_drawSprite_asm
+
+    ld b, #COMBAT_INTENT_Y
+    ld c, #(ENEMY_X+S_SMALL_ICONS_WIDTH)
+    ld de, #0xC000
+    call cpct_getScreenPtr_asm
+    ex de, hl
+    ld a, (gc_intent_val)             ;; TEMP: single digit only -- every
+    ld b, #15                         ;; current enemy pattern value is <10
+    call sys_text_draw_small_char_number
     ret
 
 ;;-----------------------------------------------------------------
@@ -1276,11 +1313,28 @@ gdi_build:
 ;;  See combat.h.s.
 ;;
 game_combat_end_turn::
+    ld a, (combat_over)
+    or a
+    ret nz                            ;; already over — guards against a
+                                       ;; double-fire if two keys both map to
+                                       ;; this action in gc_hand_key_actions
+                                       ;; (sys_input_generic_update fires every
+                                       ;; pressed key's handler, not just the
+                                       ;; first match)
+
+    xor a
+    ld (ec_state+ec_block), a         ;; enemy's block resets at the START of
+                                       ;; its own turn — must happen BEFORE it
+                                       ;; acts, not after (was wiping out any
+                                       ;; block the enemy's own turn just gave
+                                       ;; it, e.g. Limo Acido's "Bloquea 6"
+                                       ;; step — user-reported bug)
     call gc_run_enemy_turn
 
     xor a
-    ld (pc_state+pc_block), a
-    ld (ec_state+ec_block), a
+    ld (pc_state+pc_block), a         ;; player's block resets at the start of
+                                       ;; THEIR next turn — after protecting
+                                       ;; against the attack that just landed
     ld a, (pc_state+pc_energy_max)
     ld (pc_state+pc_energy), a
 

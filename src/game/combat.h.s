@@ -187,31 +187,21 @@ COMBAT_DESC_Y = 165   ;; px, below the card fan (bottom ~151px) — must clear i
 ;; redraws. Costs/bytecode are hardcoded here to match the test hand's 10
 ;; cards (design/cards.md) until game/cards_data.s exists.
 ;;------------------------------------------------------------------------------
-;; Two rows, each split left (player, under its sprite) / right (enemy, under
-;; its sprite) — matches DeckHero's "stats under the character" placement,
-;; step 1 of the HUD rework (still plain text; step 2 swaps in small-digit
-;; sprites once a real draw/discard/exhaust pile exists to justify the asset).
-COMBAT_HUD_Y  = 86   ;; px, HP row — just under the actor sprites (bottom=85)
-COMBAT_HUD2_Y = 95   ;; px, BLK row
+;; Single row (icon-over-number badges, gc_draw_status_icon) per side, split
+;; left (player, under its sprite) / right (enemy, under its sprite) —
+;; matches DeckHero's "stats under the character" placement.
+COMBAT_HUD_Y  = 86   ;; px, badge row — just under the actor sprites (bottom=85)
 
-;; TEMP ROLLBACK (V.069): game_combat_draw_hud/game_combat_draw_intention are
-;; back to plain text — see combat.s for the full story (any card play, even
-;; plain damage-only Slash, reset the emulator from V.065 through V.068;
-;; bisecting the map-integration changes didn't fix it, so gc_draw_status_icon
-;; is suspect — it's now unused/dead code, not deleted, pending diagnosis).
-;; TEMP DISABLED (V.065+): the conditional STR/DEX/WEAK/VULN/POISON badges in
-;; game_combat_draw_hud are force-skipped — playing Charge (Arremetida, the
-;; only starter/common card that applies OP_APPLY_STATUS to the enemy, i.e.
-;; the very first live exercise of that opcode AND of a nonzero conditional
-;; badge past LIFE/SHIELD) reset the emulator. Exhaustively re-read
-;; gc_draw_status_icon, gc_draw_small_digit_at, gc_erase_row,
-;; sys_text_draw_small_char_number, sys_render_drawSpriteMaskedAlignedColorizeM0_asm,
-;; and sbs_status_target (sys/bytecode.s) for a stack/register bug and found
-;; none on paper — root cause NOT identified yet, just isolated by disabling.
-;; Re-enable (remove the "jr gchud_no_*" force-skips) once diagnosed; check
-;; whether the crash follows the RENDERING (icon draw) or the STATUS EFFECT
-;; itself (sbs_status_target) — e.g. by having a test card apply the status
-;; without it ever being drawn, or vice versa.
+;; RESOLVED (V.071): the crash-on-any-card-play bug (V.065-V.070) was
+;; sys_render_drawSpriteMaskedAlignedColorizeM0_asm (sys/render.s) clobbering
+;; IY without restoring it — IY is sys_input_generic_update's live key-table
+;; walk pointer while a handler (e.g. playing a card) runs, so drawing any
+;; small-digit icon badge mid-dispatch corrupted it, and the dispatcher
+;; jumped to garbage on return. Fixed by saving/restoring IY around that call
+;; in sys_text_draw_small_char_number (sys/text.s), same as it already did
+;; for IX. Root-caused by rolling the HUD back to plain text (proven stable)
+;; and re-adding icon badges one at a time until the crash reappeared with
+;; just LIFE+SHIELD — see git history for the whole bisection.
 
 ;;------------------------------------------------------------------------------
 ;; Placeholder actor art (user-authored assets/player.png, assets/enemies.png —
