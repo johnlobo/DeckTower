@@ -1,0 +1,1 @@
+make recode && cp -f ./DeckTower.dsk ../../www/gamez
