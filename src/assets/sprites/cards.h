@@ -90,47 +90,5 @@ extern const u8 s_cards_27[8 * 41];
 #define S_CARDS_28_W 8
 #define S_CARDS_28_H 41
 extern const u8 s_cards_28[8 * 41];
-#define S_CARDS_29_W 8
-#define S_CARDS_29_H 41
-extern const u8 s_cards_29[8 * 41];
-#define S_CARDS_30_W 8
-#define S_CARDS_30_H 41
-extern const u8 s_cards_30[8 * 41];
-#define S_CARDS_31_W 8
-#define S_CARDS_31_H 41
-extern const u8 s_cards_31[8 * 41];
-#define S_CARDS_32_W 8
-#define S_CARDS_32_H 41
-extern const u8 s_cards_32[8 * 41];
-#define S_CARDS_33_W 8
-#define S_CARDS_33_H 41
-extern const u8 s_cards_33[8 * 41];
-#define S_CARDS_34_W 8
-#define S_CARDS_34_H 41
-extern const u8 s_cards_34[8 * 41];
-#define S_CARDS_35_W 8
-#define S_CARDS_35_H 41
-extern const u8 s_cards_35[8 * 41];
-#define S_CARDS_36_W 8
-#define S_CARDS_36_H 41
-extern const u8 s_cards_36[8 * 41];
-#define S_CARDS_37_W 8
-#define S_CARDS_37_H 41
-extern const u8 s_cards_37[8 * 41];
-#define S_CARDS_38_W 8
-#define S_CARDS_38_H 41
-extern const u8 s_cards_38[8 * 41];
-#define S_CARDS_39_W 8
-#define S_CARDS_39_H 41
-extern const u8 s_cards_39[8 * 41];
-#define S_CARDS_40_W 8
-#define S_CARDS_40_H 41
-extern const u8 s_cards_40[8 * 41];
-#define S_CARDS_41_W 8
-#define S_CARDS_41_H 41
-extern const u8 s_cards_41[8 * 41];
-#define S_CARDS_42_W 8
-#define S_CARDS_42_H 41
-extern const u8 s_cards_42[8 * 41];
 
 #endif

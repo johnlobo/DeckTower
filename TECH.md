@@ -47,16 +47,74 @@ Estado: **en definición**.
 - Conectores visuales: placeholder MVP (un único sprite de pipe cerca de cada nodo con conexión saliente, sin distinguir ángulo recto/curva todavía — `game_map_render_connectors` en `map.s` documenta el TODO).
 - Pendiente: el generador de tipos aún no se guarda en el save (bloqueado por que `game/combat.s` y el sistema de save no existen todavía).
 
-### Memoria / banking (128K)
-Sigue el modelo de `sys/mem.s` de model01: código y lógica en RAM normal, contenido masivo en bancos extra.
+### Memoria / banking (128K) — análisis detallado (brainstorming 2026-08-20)
+
+Sigue el modelo de `sys/mem.s` de model01: código y lógica en RAM normal, contenido masivo en bancos extra. `sys/mem.s`/`.h.s` ya están implementados (`sys_mem_bank_in/out`, `sys_mem_copy_from_bank/to_bank`, detección de 128K) — **no se usan en ningún sitio del código todavía**. Esta sección documenta el análisis hecho para empezar a usarlos, con datos reales medidos del `.map` del linker (build limpio, 2026-08-20).
+
+**Estado medido en ese momento** (antes de aplicar nada de este plan): `_CODE` 30183 B + `_DATA` 1773 B + `_CODE_BOOT` 295 B = 32251 B, de `&0300` a `&80FA`. De ese total, **sprites = 20328 B (67%)**: cards 9184, enemies 8000, font_chars_0 864, player 640, nodes 576, small_icons 560, pipes 504, small_numbers 100, arrow 119.
+
+#### Mapa de memoria (dirección física, no banking)
+
+| Rango | Tamaño | Contenido |
+|---|---|---|
+| `&0000-&003F` | 64 B | Vectores RST (`&0038` = entrada IM1) |
+| `&0040-&00FF` | 192 B | RAM baja libre |
+| `&0100-&01FF` | 256 B | `transparency_table` |
+| `&0200-&0214` | 21 B | Stub de banking (19 B) + bytes de detección |
+| `&0215-&02FF` | 235 B | RAM baja libre |
+| `&0300-…` | — | `_CODE`/`_DATA`/`_CODE_BOOT` (lógica + sprites, sin repartir hoy) |
+| `&4000-&7FFF` | 16384 B | **Ventana de banking** — muestra RAM normal (config `&C0`) o uno de los 4 bancos extra (config `&C4`-`&C7`) según el puerto `&7F00`. Nuestro código HOY vive parcialmente aquí — es SEGURO, no hace falta moverlo (ver mecanismo abajo). |
+| `&8000-&A6FF` | ~10.5 KB | Libre siempre — no hay double buffer (confirmado, `render.s` no usa `SYS_MEM_BACK_BUFFER`, el comentario de `mem.h.s` que la marca "reserved back buffer" está obsoleto). |
+| `&A700-&BFFF` | ~5.5 KB | Libre en ejecución, **pero bloqueada en tiempo de carga** por los buffers del firmware/AMSDOS mientras el loader estándar deposita el `.bin` — solo se recupera con loader propio (no prioritario, ver más abajo). |
+| `&C000-&FFFF` | 16384 B | Front buffer / pantalla — única copia visible, no hay back buffer. |
+
+#### Mecanismo de banking (cómo funciona `sys_mem_copy_from_bank`/`to_bank`)
+
+El Z80 solo direcciona 64K a la vez. Los 64K extra (4 bancos de 16K) se acceden remapeando la ventana `&4000-&7FFF` mediante el puerto `&7F00`: `out (&7F00), &C4..&C7` hace que esa ventana muestre el banco 0-3 en vez de RAM normal; `&C0` la restaura. La RAM normal que había ahí no se destruye, solo queda invisible mientras el banco está mapeado.
+
+El código que ejecuta el `OUT` no puede vivir dentro de la ventana (desaparecería a mitad de ejecución) — por eso hay un stub de 19 bytes fijo en `&0200` (fuera de la ventana, no se mueve nunca). `sys_mem_copy_from_bank`/`to_bank` son **seguras de llamar desde cualquier lado, incluso desde código en `&4000-&7FFF`**, porque delegan todo al stub — nuestro código de juego NO necesita reubicarse para usar banking.
+
+Secuencia de una copia (`sys_mem_copy_from_bank`): caller pone `A`=banco, `HL`=dirección origen (dentro de `&4000-&7FFF` — es el offset DENTRO del banco elegido al sembrarlo), `DE`=destino en RAM normal (debe estar FUERA de `&4000-&7FFF`), `BC`=bytes → llama al stub → stub hace `DI` → `OUT` (banco entra) → `LDIR` (copia) → `OUT` (banco sale, RAM normal vuelve) → `EI` → `RET`. Solo un banco visible a la vez — las copias ya hechas a RAM normal quedan intactas sin importar qué banco esté mapeado después.
+
+**Restricción simétrica en `sys_mem_copy_to_bank`** (sembrar el banco): `HL` (origen, en RAM normal) tampoco puede estar dentro de `&4000-&7FFF` — mismo motivo. Esto importa para el paso de carga inicial (ver más abajo).
+
+#### Reparto de contenido por banco (propuesto)
+
+Working-set de combate (peor caso, un nivel activo) = cards (9184, fijo todo el run, cualquier carta del mazo puede salir) + player (640) + arrow (119) + **enemigos del nivel activo únicamente** (2560 = 8 × 320 B/frame, offset `nivel × 2560` dentro del mismo blob de 8000 B que ya contiene los 25) + HUD compartido (font 864 + small_numbers 100 + small_icons 560) = **14027 B**, cabe en un banco de 16384 B con margen.
+
+| Banco | Contenido | Uso | Libre |
+|---|---|---|---|
+| 0 | cards.png (9184) + player.png (640) + arrow.png (119) | 9943 B | 6441 B |
+| 1 | enemies.png completo, 25 frames por offset fijo `nivel×2560` (8000) + nodes.png+pipes.png (1080) | 9080 B | 7304 B |
+| 2 | libre — mercado/cofre/evento/descanso (arte aún sin dibujar) | 0 B | 16384 B |
+| 3 | libre — fondos de pantalla (tiles, no bitmap completo — ver abajo), relics/potions/curses/events (texto) | 0 B | 16384 B |
+
+`font`/`small_numbers`/`small_icons` (1524 B) quedan siempre residentes en RAM normal, se usan en todas las pantallas — no vale la pena bankearlos.
+
+#### Fondos y HUD extra
+
+- Sin double buffer: un fondo no necesita copia residente en RAM normal — se descomprime/copia **una sola vez, directo a `&C000`** al entrar a la pantalla (destino fuera de la ventana, sin restricción). El framebuffer visible ES la única copia que hace falta.
+- Consecuencia: cualquier redibujo parcial de HUD sobre un fondo (vida/bloqueo/energía cambiando cada turno) tiene que repintar el fondo debajo del parche antes del valor nuevo, no un rectángulo de color plano — pendiente para cuando se implementen fondos reales.
+- **Tiles en vez de bitmap completo**: motor de tiles de CPCtelera (`cpct_etm_*`, ya usado en `model01/src/sys/map.s`) mide **221 B de código** (medido en el `.map` de `model01`) — despreciable. El ahorro real está en el dato: un tileset compartido (~30-40 piezas de 8×8, ~32 B c/u ≈ 1300 B) + un array de índices por pantalla (~240 B c/u) reemplaza un bitmap de 16000 B por pantalla. 6 pantallas de fondo con tileset compartido ≈ 2961 B totales, contra 96000 B en bitmap. Trade-off: arte limitado a piezas repetibles alineadas a grid (bien para HUD/paneles/mazmorra genérica, mal para ilustración única), dibujo más lento que un blit (sin importancia, se pinta una vez por pantalla).
+- HUD chico nuevo (iconos/paneles, no fondo completo): directo a `&8000-&A6FF`, residente fijo, sin banking.
+
+#### Techo de la carga inicial y compresión
+
+Sembrar los bancos exige que el dato crudo, en el momento de la carga, esté en direcciones fuera de `&4000-&7FFF` (misma restricción de `HL` que arriba) — el `.bin` se carga de una sola pasada por el mecanismo estándar (AMSDOS/DSK), así que **todo el contenido a sembrar tiene que caber a la vez** en el espacio de staging disponible (~`&0100`-`&A6FF` menos el código base, ≈32-40 KB). Esto es un techo real: sin loader propio, no se puede meter en una sola carga más contenido total del que entra en ese presupuesto — pasa a ser el límite de cuánto juego se puede construir, no el tamaño de cada banco individual.
+
+Hoy no es un problema (contenido a bankear ≈20 KB de sprites + catálogos, hay ~9.5 KB de margen antes de `&A6FF`). Progresión recomendada si crece (Nivel 2/3 completo, mercado/cofre/evento, fondos):
+1. **Repartir sin comprimir** (plan de arriba) — gratis, ya alcanza hoy.
+2. **Comprimir el `.bin` cargado, descomprimir al sembrar** (ZX7B vía `cfg/compression.mk`, ya integrado en el engine, sin usar todavía) — reduce lo que ocupa DENTRO del `.bin`, no lo que hace falta en RAM al usarlo. Descomprimir **directo al offset del banco** (sin buffer de staging intermedio) es viable específicamente para la siembra inicial en el arranque, porque no hay juego corriendo todavía que se pueda romper por tener interrupciones apagadas un rato — solo hace falta relocar el código del descompresor fuera de `&4000-&7FFF` (mismo patrón que el stub, pero más grande). Fondos comprimidos van directo a `&C000` sin ningún truco (esa dirección nunca está en la ventana).
+3. **Loader custom** (lee de disco directo a cada banco, sin pasar por una única carga de 64K) — sin techo real, pero mucho más trabajo (rutinas propias de FDC, bypass de AMSDOS). Reservar para si 1+2 no alcanzan. Mismo mecanismo recuperaría además los ~5.5 KB de `&A700-&BFFF` bloqueados hoy por el loader estándar.
 
 | Contenido | Ubicación prevista |
 |---|---|
-| Código (sys/game), estado de combate en curso | RAM normal (`&4000+`) |
-| Datos de las 48 cartas (bytecode + texto) | Banco extra (cargado a RAM normal al entrar en combate/mercado) |
-| Datos de los 25 enemigos (stats + patrón bytecode) | Banco extra |
-| Sprites (cartas, enemigos, iconos, mapa) | Banco extra, copiados según pantalla activa |
-| Texto de los 10 eventos de enigma | Banco extra |
+| Código (sys/game), estado de combate en curso | RAM normal (`&0300`+, banking-safe — no hace falta reubicar nada fuera de `&4000-&7FFF`) |
+| cards.png (28 cartas, bytecode+texto) | Banco 0, residente fijo durante combate (cualquier carta del mazo puede salir en mano) |
+| enemies.png (25 enemigos) | Banco 1, offset `nivel×2560` — solo los 8 del nivel activo a RAM normal por vez |
+| Sprites de mapa/mercado/cofre/evento/descanso | Bancos 2/3, por pantalla, nunca coexisten con combate |
+| Fondos de pantalla | Banco 2/3 (tiles, no bitmap completo) o comprimidos — blit directo a `&C000`, sin copia residente |
+| Texto de los 10 eventos de enigma, relics/potions/curses | Banco 2/3 |
 | Grafo de mapa + tipos de nodo del nivel actual | RAM normal (se necesita constantemente en pantalla de mapa) |
 
 ### Sistemas de model01 a reusar

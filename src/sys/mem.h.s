@@ -21,15 +21,25 @@
 ;;  divided into four 16KB banks (extra banks 0–3). The Gate Array maps
 ;;  one extra bank at a time into the &4000–&7FFF window via I/O port &7F00.
 ;;
-;;  Common 64K memory map (Z80CODELOC = &4000):
+;;  Current 64K memory map (Z80CODELOC = &0300, BOOTCODELOC = &4000 — see
+;;  cfg/build_config.mk). Moved off the old Z80CODELOC=&4000 default because
+;;  the &0300–&3FFF range used to be dead zero-padding in the loaded .bin
+;;  (nothing was ever placed there) while &4000+ grew past the AMSDOS load
+;;  ceiling — see CLAUDE.md's memory-map notes for the full story:
 ;;    &0000–&003F   RST vectors (&0038 = IM1 interrupt entry)
 ;;    &0040–&00FF   Reserved low RAM
 ;;    &0100–&01FF   Transparency table (256-byte aligned)
 ;;    &0200–&0214   Banking stub + detection scratch bytes
 ;;    &0215–&02FF   Free low RAM
-;;    &0300–&0EB7   Message background buffer
-;;    &0EB8–&3FFF   Shared streaming workspace (64K and 128K content)
-;;    &4000–&7FFF   Game code + data — AND the 128K banking WINDOW
+;;    &0300–…       Normal _CODE/_DATA (game logic + sprites, for now —
+;;                  sprites move to extra banks in a later pass)
+;;    &4000–&7FFF   The 128K banking WINDOW. _CODE_BOOT (main.s,
+;;                  sys/system.s, sys/mem.s — whatever must run before
+;;                  cpct_setVideoMode_asm disables the lower ROM, since
+;;                  &0000–&3FFF can be paged as ROM and &4000–&BFFF can't)
+;;                  currently lands wherever normal _CODE/_DATA end — always
+;;                  ≥&4000 while sprites keep that area large. _smem_test_byte
+;;                  below is pinned at &7FF0 specifically, regardless.
 ;;    &8000–&BFFF   Reserved back buffer / current stack near &BFxx
 ;;    &C000–&FFFF   Front buffer
 ;;

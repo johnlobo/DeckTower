@@ -42,5 +42,8 @@ extern const u8 s_small_icons_11[4 * 10];
 #define S_SMALL_ICONS_12_W 4
 #define S_SMALL_ICONS_12_H 10
 extern const u8 s_small_icons_12[4 * 10];
+#define S_SMALL_ICONS_13_W 4
+#define S_SMALL_ICONS_13_H 10
+extern const u8 s_small_icons_13[4 * 10];
 
 #endif

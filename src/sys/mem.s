@@ -25,13 +25,22 @@
 .area _DATA
 
 sys_mem_is_128k::   .db 0       ;; 1 = 128K available, 0 = 64K only
-
-;; Scratch byte for the 128K detection. It sits in _DATA, which the linker
-;; places right after _CODE — i.e. inside &4000–&7FFF, the banking window.
-;; That is load-bearing: the detection works precisely because writing here
-;; while a bank is in lands in the EXTRA bank, not in normal RAM.
-_smem_test_byte:    .db 0
 _smem_test_save:    .db 0       ;; saves the original value of the test byte
+                                 ;; (this one has no placement constraint —
+                                 ;; only _smem_test_byte below does, see it)
+
+;; Fixed inside &4000–&7FFF (the banking window) — load-bearing: the
+;; detection works precisely because writing here while a bank is in lands
+;; in the EXTRA bank, not in normal RAM. Since normal _CODE/_DATA now link
+;; below &4000 (see cfg/build_config.mk), this one byte can't just ride
+;; along in the regular _DATA area anymore — it needs its own fixed .org,
+;; same pattern as main.s's transparency_table. Placed near the top of the
+;; window (&7FF0), far from _CODE_BOOT's own small footprint at &4000+.
+.area _ABS_MEMTEST (ABS)
+.org 0x7FF0
+_smem_test_byte:    .db 0
+
+.area _DATA
 
 ;;------------------------------------------------------------------------------
 ;;
@@ -89,9 +98,13 @@ _sys_mem_stub_src::
 _sys_mem_stub_end::         ;; _sys_mem_stub_end - _sys_mem_stub_src = 19 bytes
 
 ;;
-;; Start of _CODE area
+;; Start of _CODE_BOOT area — fixed at 0x4000 (see main.s's _CODE_BOOT
+;; comment). sys_mem_init/detect run before cpct_setVideoMode_asm disables
+;; the lower ROM, so this whole file stays at 0x4000+ (bank_in/out/copy_*
+;; too — they're also safe to call later from below 0x4000, but keeping
+;; the whole file together is simpler and their footprint is tiny).
 ;;
-.area _CODE
+.area _CODE_BOOT
 
 ;;-----------------------------------------------------------------
 ;;
@@ -115,8 +128,8 @@ sys_mem_init::
 ;;    This is a plain LDIR with no banking; always safe.
 ;;
 ;;  Step 2 — Detect 128K RAM:
-;;    Write &AA to _smem_test_byte, which the linker places in _DATA right after
-;;      _CODE — i.e. inside &4000–&7FFF, the banking window. That is deliberate.
+;;    Write &AA to _smem_test_byte, pinned via its own .area/.org at &7FF0
+;;      — inside &4000–&7FFF, the banking window. That is deliberate.
 ;;    Write &55 to SYS_MEM_DET_PATTERN_ADDR (&0213) — outside the window,
 ;;      one byte past the installed stub.
 ;;    Preserve the byte currently held by extra bank 0 at the test address in

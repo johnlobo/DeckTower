@@ -78,17 +78,21 @@ S_CARDS_WIDTH  = 8    ;; bytes (16px, mode 0)
 S_CARDS_HEIGHT = 41   ;; px
 
 ;;------------------------------------------------------------------------------
-;; Real deck/draw/discard/exhaust piles (per DESIGN.md — starting deck of 8
-;; cards: Slash x4 (id0), Guard x3 (id1), Charge x1 (id2); 5-card hand).
-;; Total cards across deck+hand+discard+exhaust is always
-;; COMBAT_DECK_MAX (8) — nothing is created or destroyed, only moved between
-;; piles, so 8 is a safe capacity for all three arrays.
+;; Real deck/draw/discard/exhaust piles. combat_deck is populated at the
+;; start of every fight from game/run.s's run_deck (the player's actual
+;; persistent deck, survives between fights) via game_run_copy_deck_to_
+;; combat — no longer a hardcoded test deck. 5-card hand. Total cards
+;; across deck+hand+discard+exhaust never exceeds run_deck_count, so
+;; COMBAT_DECK_MAX just needs to match RUN_DECK_MAX (game/run.h.s) —
+;; nothing is created or destroyed, only moved between piles.
 ;;------------------------------------------------------------------------------
-COMBAT_DECK_MAX  = 8
+COMBAT_DECK_MAX  = 30
 COMBAT_DRAW_SIZE = 5
 COMBAT_PILES_Y = 176   ;; px, tiny draw/discard/exhaust-pile counters below the desc line
 COMBAT_ENDTURN_Y = 186 ;; px, static "ENTER: END TURN" hint, near the bottom edge
 COMBAT_INTENT_Y = 35   ;; px, enemy's upcoming pattern step, just above its sprite
+COMBAT_ARROW_Y  = 18   ;; px, target-selection arrow (17px tall) — just above
+                        ;; COMBAT_INTENT_Y, two-enemy encounters only
 
 COMBAT_HAND_MAX     = 10
 COMBAT_HAND_X       = 9    ;; bytes, left edge of leftmost card (centers 10-card fan on 80-byte screen)
@@ -162,10 +166,27 @@ COMBAT_DESC_Y = 165   ;; px, below the card fan (bottom ~151px) — must clear i
 ;;   Modified: AF, BC, DE, HL, IX, IY
 
 ;; game_combat_draw_intention
-;;   Shows what ec_state's NEXT pattern step will do (ATACA:n / BLOQUEA:n)
-;;   above the enemy sprite, so the player can see the incoming move during
-;;   their own turn (StS-style intention icon, text-only for now). Call
-;;   after anything that changes ec_state's turn_index.
+;;   Shows what each alive enemy's NEXT pattern step will do (attack/block
+;;   icon + value) above its sprite, so the player can plan during their own
+;;   turn. Single-enemy mode draws just ENEMY_X; pair mode draws both slot 0
+;;   (ENEMY_PAIR_X0) and slot 1 (ENEMY_PAIR_X1) via the shared IX-relative
+;;   helper gc_draw_one_intention, skipping any dead slot. Call after
+;;   anything that changes an ec_state slot's turn_index.
+;;   Modified: AF, BC, DE, HL, IX
+
+;; game_combat_draw_target_arrow
+;;   Draws _s_arrow under whichever enemy slot combat_target_sel points at
+;;   (COMBAT_ARROW_Y / ENEMY_PAIR_X0 or X1), erasing both possible positions
+;;   first. Only actually shown while combat_targeting=1 (aim mode); erases
+;;   and stays hidden otherwise. Called after every state change that could
+;;   affect it: entering/leaving aim mode, moving the arrow, combat entry
+;;   (app.s), and after a card resolves.
+;;   Modified: AF, BC, DE, HL
+
+;; game_combat_cancel_targeting
+;;   Esc handler (gc_hand_key_actions): leaves aim mode without playing the
+;;   card — no energy spent, card stays in hand — hides the arrow, returns
+;;   to normal Left/Right hand nav. No-op if not currently aiming.
 ;;   Modified: AF, BC, DE, HL
 
 ;; game_combat_draw_endturn_hint
@@ -212,5 +233,23 @@ S_ACTOR_WIDTH  = 8    ;; bytes (16px, mode 0)
 S_ACTOR_HEIGHT = 40   ;; px
 PLAYER_X = 12   ;; bytes (8px closer to centre than the original 8, per user direction)
 PLAYER_Y = 45   ;; px, below the HUD lines, above the card fan
-ENEMY_X  = 56   ;; bytes (8px closer to centre than the original 60)
+ENEMY_X  = 56   ;; bytes (8px closer to centre than the original 60) —
+                 ;; single-enemy position (NODE_ELITE/NODE_BOSS fights)
 ENEMY_Y  = 45   ;; px
+
+;; Two-enemy ("pair") encounters, per user direction — NODE_COMBAT always
+;; spawns both level-1 normals together (Esbirro Oxidado + Limo Acido, ids
+;; 0/1) instead of picking one at random. combat_enemy_count (2) selects
+;; this layout instead of the single centred ENEMY_X position. HUD badges
+;; are LIFE+SHIELD per enemy here (no room for VULN/POISON/other status too)
+;; — known v1 limitation. Both enemies' intentions show (game_combat_draw_
+;; intention).
+;; Playing a single-target attack card (Space) with two enemies alive enters
+;; AIM MODE instead of resolving immediately: combat_targeting=1, the arrow
+;; shows, Left/Right flip combat_target_sel between the two slots (hand nav
+;; is suspended), Space confirms (spends energy, resolves the card against
+;; the picked slot), Esc cancels back to normal hand nav (no cost, card
+;; stays in hand). See game_combat_play_selected / game_combat_draw_target_
+;; arrow / game_combat_cancel_targeting just above.
+ENEMY_PAIR_X0 = 44   ;; bytes, left enemy
+ENEMY_PAIR_X1 = 64   ;; bytes, right enemy

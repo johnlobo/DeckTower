@@ -56,7 +56,16 @@ transparency_table::
         .db 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00
         .db 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00
 
-.area _CODE
+;; _CODE_BOOT (fixed at 0x4000, see cfg/build_config.mk's -b_CODE_BOOT link
+;; flag): everything that MUST run before cpct_setVideoMode_asm disables the
+;; lower ROM (0x0000-0x3FFF) has to live at 0x4000+ — that range is always
+;; RAM regardless of ROM paging, unlike below 0x4000. _main's own prologue
+;; (disable firmware, detect RAM) runs pre-ROM-disable, so _main stays here
+;; permanently, not just its early instructions — same for sys/system.s and
+;; sys/mem.s (see those files' own .area _CODE_BOOT comment). Everything
+;; else (game_app_init onward) is safe below 0x4000 and lives in the normal
+;; _CODE area (Z80CODELOC = 0x0300).
+.area _CODE_BOOT
 
 ;;-----------------------------------------------------------------
 ;;

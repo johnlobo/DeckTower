@@ -71,10 +71,10 @@ STATUS_DEX    = 4
 ;;------------------------------------------------------------------------------
 OP_END                  = 0    ;; .db OP_END
 OP_DAMAGE                = 1    ;; .db OP_DAMAGE, value                 (to target)
-OP_DAMAGE_ALL             = 2    ;; .db OP_DAMAGE_ALL, value              (TODO: single-target stub until game/combat.s's enemy array exists)
+OP_DAMAGE_ALL             = 2    ;; .db OP_DAMAGE_ALL, value              (to all enemies — this interpreter still only ever sees one IY per run, so hitting all of them is the CALLER's job: game/combat.s's game_combat_play_selected special-cases this opcode and re-runs the whole bytecode once per alive ec_state slot, see gcps_target_all)
 OP_BLOCK                 = 3    ;; .db OP_BLOCK, value                  (self)
 OP_APPLY_STATUS           = 4    ;; .db OP_APPLY_STATUS, type, value      (to target)
-OP_APPLY_STATUS_ALL       = 5    ;; .db OP_APPLY_STATUS_ALL, type, value  (TODO: single-target stub, see above)
+OP_APPLY_STATUS_ALL       = 5    ;; .db OP_APPLY_STATUS_ALL, type, value  (TODO: still a single-target stub — game_combat_play_selected doesn't special-case this one yet, only OP_DAMAGE_ALL)
 OP_APPLY_STATUS_SELF      = 6    ;; .db OP_APPLY_STATUS_SELF, type, value (self)
 OP_DRAW                  = 7    ;; .db OP_DRAW, n                        (player-only)
 OP_GAIN_ENERGY            = 8    ;; .db OP_GAIN_ENERGY, n                  (player-only)
@@ -83,6 +83,7 @@ OP_HEAL_SELF_BY_DAMAGE      = 10   ;; .db OP_HEAL_SELF_BY_DAMAGE                
 OP_DAMAGE_REPEAT          = 11   ;; .db OP_DAMAGE_REPEAT, value, count     (to target, `count` separate hits — Golpe Gemelo, Ráfaga...)
 OP_DAMAGE_IF_STATUS        = 12   ;; .db OP_DAMAGE_IF_STATUS, value, type    (extra damage instance to target, only if target already has that status — Tajo Preciso)
 OP_EXHAUST                = 13   ;; .db OP_EXHAUST                          (card goes to the exhausted zone instead of discard)
+OP_STEAL_GOLD             = 14   ;; .db OP_STEAL_GOLD, value   (enemy-only — steals `value` gold from the player's run. A pure structural no-op HERE: run_gold is game/run.s state, which sys/ must never touch — this just skips its operand. game/combat.s's gc_run_one_enemy_turn peeks for this opcode BEFORE running the step and applies the actual gold loss itself after sys_bytecode_run returns, same pattern as its OP_DAMAGE hit-flash peek)
 
 SYS_BYTECODE_MAX_OPS = 32  ;; safety valve, same idea as sys/beh.s's per-tick budget
 

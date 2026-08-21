@@ -48,8 +48,19 @@
 
 # Name of the project (without spaces, as it will be used as filename)
 #   and Z80 memory location where code will start in the generated binary
-PROJNAME   := DeckTower
-Z80CODELOC := 0x4000
+#
+# Z80CODELOC = base of the DEFAULT _CODE/_DATA areas (everything except the
+# few modules explicitly tagged _CODE_BOOT). 0x0300 fills the gap that used
+# to be dead zero-padding between the fixed low structures (transparency
+# table, banking stub, ending ~0x213) and the old 0x4000 start — see
+# CLAUDE.md's memory-map notes. _CODE_BOOT (main.s, sys/system.s,
+# sys/mem.s — whatever must run before cpct_setVideoMode_asm disables the
+# lower ROM) is placed separately at 0x4000 via BOOTCODELOC below, since
+# 0x0000-0x3FFF can be paged as ROM and isn't safe to execute from until
+# that point.
+PROJNAME    := DeckTower
+Z80CODELOC  := 0x0300
+BOOTCODELOC := 0x4000
 
 ##
 ## Folders 
@@ -136,7 +147,8 @@ Z80ASMFLAGS   := -l -o -s
 Z80CCINCLUDE  := -I$(CPCT_SRC) -I$(SRCDIR) 
 Z80CCLINKARGS := -mz80 --no-std-crt0 -Wl-u \
                  --code-loc $(Z80CODELOC) \
-                 --data-loc 0 -l$(CPCT_LIB) 
+                 --data-loc 0 \
+                 -l$(CPCT_LIB)
 ####
 ## SECTION 4: CALCULATED FOLDERS, SUBFOLDERS AND FILES
 ##

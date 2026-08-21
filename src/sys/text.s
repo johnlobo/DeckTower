@@ -22,13 +22,12 @@
 ;; DeckTower yet. Add them back the same way (copy from model01) once a screen
 ;; actually needs to print numbers.
 ;;
-;; sys_text_draw_char recolors glyphs via a palette swap-color trick, which
-;; assumes the same fixed palette layout as model01's own g_palette0 (bright
-;; white in position 16, yellow in 7, orange in 6, blue in 2, bright red in 5,
-;; mauve in 12 — see the comment above _swapColors below). DeckTower currently
-;; reuses DeckHero's PALETTE0, a different ordering — text will render in
-;; whatever color happens to fall where the trick expects white, until this is
-;; verified/aligned in an emulator.
+;; sys_text_draw_char recolors glyphs via a palette swap-color trick — 11
+;; colours available (dark red/pen3 dropped, looked wrong on screen — see
+;; git history for its byte values if ever worth revisiting), VERIFIED
+;; correct against DeckTower's actual PALETTE0
+;; (2026-08-20, on-screen colour test). See the comment above _swapColors
+;; below for the exact mechanism and how to add more colours.
 
 .module text_manager
 
@@ -210,17 +209,32 @@ _std_continue:
     call cpct_drawSpriteMaskedAlignedTable_asm
     ret
 
-;; Important: for the color replacement to work, the shadow color (dark red)
-;; must be in the 5th position of the palette. Bright White should be in
-;; position 16, Bright Yellow in 7, Orange in 6, Blue in 2, Bright Red in 5,
-;; Mauve in 12 (see file header — not yet verified against DeckTower's palette).
+;; VERIFIED against DeckTower's actual PALETTE0 (2026-08-20, on-screen colour
+;; test in game/app.s's boot prompt, all 6 original entries confirmed
+;; correct). Reverse-engineered exact mechanism: the font glyphs are
+;; antialiased — each byte encodes 2 sub-pixels (X=pixelA, Y=pixelB) via
+;; Mode 0's bit-interleave (X = bit7,bit3,bit5,bit1 as a 4-bit value; Y =
+;; bit6,bit2,bit4,bit0), and the 5 marker bytes decode to (X,Y) pairs of
+;; (0,15) (15,3) (3,15) (15,15) (15,0) — i.e. some sub-pixels are the "ink"
+;; (pen 15/white) and get recoloured, others (0, 3) are a FIXED antialiasing
+;; accent that never changes regardless of target colour. Each row below
+;; simply replaces every 15-component with that row's target pen and
+;; re-encodes — see the git history for the derivation script if new rows
+;; are ever needed again. Row order = colour index (0-10) passed to
+;; sys_text_draw_string's C parameter; target pen numbers are DeckTower's
+;; own PALETTE0 slots (0-indexed), not firmware colour codes.
 _swapColors:
-    .db 0x55, 0xee, 0xdd, 0xff, 0xaa   ;; Bright White position 16 in the palette
-    .db 0x14, 0x6c, 0x9c, 0x3c, 0x28   ;; Bright Yellow position 7 in the palette
-    .db 0x50, 0xe4, 0xd8, 0xF0, 0xA0   ;; Orange position 6 in the palette
-    .db 0x04, 0x4c, 0x8c, 0x0c, 0x08   ;; Blue position 2 in the palette
-    .db 0x10, 0x64, 0x98, 0x30, 0x20   ;; Bright Red position 5 in the palette
-    .db 0x45, 0xce, 0xcd, 0xcf, 0x8a   ;; Mauve position 12 in the palette
+    .db 0x55, 0xee, 0xdd, 0xff, 0xaa   ;; 0: White        (pen15, firmware26 Bright White)
+    .db 0x14, 0x6c, 0x9c, 0x3c, 0x28   ;; 1: Yellow       (pen6,  firmware24 Bright Yellow)
+    .db 0x50, 0xe4, 0xd8, 0xF0, 0xA0   ;; 2: Orange       (pen5,  firmware15 Orange)
+    .db 0x04, 0x4c, 0x8c, 0x0c, 0x08   ;; 3: Blue         (pen2,  firmware2  Bright Blue)
+    .db 0x10, 0x64, 0x98, 0x30, 0x20   ;; 4: Red          (pen4,  firmware6  Bright Red)
+    .db 0x45, 0xce, 0xcd, 0xcf, 0x8a   ;; 5: Mauve        (pen11, firmware14 Pastel Blue)
+    .db 0x41, 0xc6, 0xc9, 0xc3, 0x82   ;; 6: Green        (pen9,  firmware9  Green)
+    .db 0x05, 0x4e, 0x8d, 0x0f, 0x0a   ;; 7: Cyan         (pen10, firmware10 Cyan)
+    .db 0x01, 0x46, 0x89, 0x03, 0x02   ;; 8: Pink         (pen8,  firmware16 Pink)
+    .db 0x11, 0x66, 0x99, 0x33, 0x22   ;; 9: Sky Blue     (pen12, firmware11 Sky Blue)
+    .db 0x51, 0xe6, 0xd9, 0xf3, 0xa2   ;; 10: Bright Cyan (pen13, firmware20 Bright Cyan)
 _char_buffer:: .db 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
 
 ;;-----------------------------------------------------------------
@@ -342,6 +356,69 @@ stdscn_color = . + 1
                                      ;; the dispatcher resume scanning from garbage
                                      ;; memory and jump to a random "handler" address,
                                      ;; resetting the emulator. Save/restore it here too.
+    ld ix, #transparency_table
+    call sys_render_drawSpriteMaskedAlignedColorizeM0_asm
+    pop iy
+    pop ix
+    ret
+
+;;-----------------------------------------------------------------
+;;
+;; sys_text_draw_big_char_number
+;;
+;;  Same recolour trick as sys_text_draw_small_char_number, but draws one
+;;  digit (0-9) at the REGULAR font's size (FONT_WIDTH x FONT_HEIGHT, same
+;;  glyph frames sys_text_draw_string itself uses) instead of the small HUD
+;;  digit font. Exists so a number embedded in regular text (e.g. a card
+;;  description's damage value) can be recoloured in place without looking
+;;  mismatched in size against the surrounding white text — sys_text_draw_
+;;  char's own colouring (the _swapColors byte-substitution table above)
+;;  is NOT used here: it's flagged unverified for this project's actual
+;;  PALETTE0 ordering (see its header comment), whereas this routine reuses
+;;  the SAME proven cpct_pens2pixelPatternPairM0_asm + colorize-blit
+;;  pipeline already confirmed correct for this palette (small numbers,
+;;  status icons, intention). Frame index = digit + 9, same "sub 39 from
+;;  ASCII '0'" mapping draw_string_2 itself uses for digits.
+;;  Input:  A = digit (0-9), DE = video address, B = colour (pen 0-15)
+;;  Output:
+;;  Modified: AF, BC, DE, HL, IX
+;;
+sys_text_draw_big_char_number::
+    push de
+
+    add a, #9                       ;; digit -> font strip frame index
+    ld h, #(FONT_WIDTH*FONT_HEIGHT) ;; bytes per frame
+    ld e, a
+    call sys_util_h_times_e         ;; hl = frame_index * bytes_per_frame —
+                                     ;; unlike small_numbers (max offset 90,
+                                     ;; always < 256), the big font's max
+                                     ;; offset is 18*18=324, so the high
+                                     ;; byte (H) is real here and must not
+                                     ;; be dropped (sys_util_h_times_e
+                                     ;; itself already sets D=0, so DE holds
+                                     ;; the full 16-bit product too)
+    ld a, b
+    ld (stdbcn_color), a
+
+    ld b, h
+    ld c, l
+    ld hl, #_s_font_0
+    add hl, bc
+    push hl
+
+    ld d, #15                       ;; OldPen: white, same verified slot as
+stdbcn_color = . + 1                ;; sys_text_draw_small_char_number
+    ld e, #0                        ;; NewPen: self-modified from the B param
+    call cpct_pens2pixelPatternPairM0_asm
+    ex de, hl
+
+    pop af
+    pop de
+    ld c, #FONT_WIDTH
+    ld b, #FONT_HEIGHT
+    push ix
+    push iy                         ;; see sys_text_draw_small_char_number's
+                                     ;; comment — same IY-clobber gotcha
     ld ix, #transparency_table
     call sys_render_drawSpriteMaskedAlignedColorizeM0_asm
     pop iy

@@ -13,6 +13,7 @@
 .globl cpct_setPalette_asm
 .globl cpct_drawSolidBox_asm
 .globl cpct_getRandom_mxor_u8_asm
+.globl cpct_setSeed_mxor_asm
 .globl cpct_getScreenPtr_asm
 .globl cpct_drawSprite_asm
 .globl cpct_isKeyPressed_asm
@@ -20,6 +21,7 @@
 .globl cpct_drawSpriteMaskedAlignedTable_asm
 .globl cpct_px2byteM0_asm
 .globl cpct_pens2pixelPatternPairM0_asm
+.globl cpct_getScreenToSprite_asm
 .globl _cpct_keyboardStatusBuffer
 
 ;; main.s
@@ -33,6 +35,7 @@
 .globl sys_util_BCD_Add
 .globl sys_util_BCD_Compare
 .globl sys_util_get_random_number
+.globl sys_util_seed_random
 .globl sys_util_delay
 .globl sys_util_fadeOut
 .globl sys_util_fadeIn
@@ -80,6 +83,10 @@
 .globl sys_render_draw_box
 .globl sys_render_drawSpriteMaskedAlignedColorizeM0_asm
 
+;; sys/messages.s
+.globl sys_messages_show
+.globl sys_messages_close
+
 ;; sys/text.s
 .globl aux_txt
 .globl sys_text_init
@@ -89,6 +96,7 @@
 .globl sys_text_draw_char
 .globl sys_text_draw_string
 .globl sys_text_draw_small_char_number
+.globl sys_text_draw_big_char_number
 .globl _char_buffer
 
 ;; game/map.s
@@ -130,6 +138,7 @@
 .globl combat_hand_sel
 .globl game_combat_init
 .globl game_combat_render_hand
+.globl gc_draw_card
 .globl game_combat_draw_desc
 .globl game_combat_hand_update
 .globl game_combat_hand_prev
@@ -143,6 +152,22 @@
 .globl game_combat_draw_piles
 .globl game_combat_draw_endturn_hint
 .globl game_combat_draw_intention
+.globl game_combat_draw_target_arrow
+.globl game_combat_draw_topbar
+;; card data (game/cards_data.s)
+.globl gc_card_desc
+.globl gc_card_cost
+.globl gc_card_bytecode
+.globl gc_card_desc_num_offset
+.globl gc_num2asc
+.globl gc_word2asc
+.globl gc_erase_row
+.globl gc_hit_anim_tick
+.globl gc_show_banner
+.globl gc_turn_s_player
+.globl game_combat_cancel_targeting
+.globl combat_target_sel
+.globl combat_targeting
 .globl combat_deck
 .globl combat_deck_count
 .globl combat_discard
@@ -155,15 +180,44 @@
 
 ;; assets (actors)
 .globl _s_player_0
-.globl _s_enemies_0
+.globl _s_enemies_00
 
 ;; assets (HUD)
 .globl _s_small_numbers_00
 .globl _s_small_icons_00
+.globl _s_arrow
+
+;; game/run.s
+.globl run_gold
+.globl run_level
+.globl run_deck
+.globl run_deck_count
+.globl game_run_init_new
+.globl game_run_add_gold
+.globl game_run_add_card
+.globl game_run_copy_deck_to_combat
+
+;; game/enemies_data.s
+.globl gc_enemy_life
+.globl gc_enemy_pattern_len
+.globl gc_enemy_pattern_table
+
+;; game/reward.s
+.globl game_reward_start
+.globl game_reward_update
+.globl game_reward_draw_selection
+.globl game_reward_draw_desc
+.globl reward_sel
+
+;; game/node_placeholder.s
+.globl game_node_placeholder_start
+.globl game_node_placeholder_update
 
 ;; game/app.s
 .globl game_app_init
 .globl game_app_update
+.globl _app_state
+.globl _app_space_locked
 
 ;; _main (entry point)
 .globl _main

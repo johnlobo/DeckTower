@@ -57,16 +57,18 @@ $(eval $(call IMG2SP, CONVERT         , assets/player.png , 16, 40, s_player, ,)
 $(eval $(call IMG2SP, CONVERT         , assets/enemies.png , 16, 40, s_enemies, ,))
 $(eval $(call IMG2SP, CONVERT         , assets/small_numbers.png , 4, 5, s_small_numbers, ,))
 $(eval $(call IMG2SP, CONVERT         , assets/small_icons.png , 8, 10, s_small_icons, ,))
+$(eval $(call IMG2SP, CONVERT         , assets/arrow.png , 14, 17, s_arrow, ,))
 
 ## Reused as-is from DeckHero (see /config/workspace/DeckHero/assets/{nodes,pipes}.png):
 ## nodes 0-4 = room-type icons, node 5 = boss icon (DeckTower repurposes it — DeckHero
 ## used it as a path-marker breadcrumb, which DeckTower's map screen doesn't draw yet).
 ## pipes 0-6 = straight/corner connector tiles between map nodes, unused in DeckHero.
 ##
-## cards.png (user-authored placeholders): 43 frames, 16x41px each, order matches
-## design/cards.md exactly — index 0-2 = starter deck (Tajo/Resguardo/Arremetida),
-## 3-20 = common, 21-35 = uncommon, 36-42 = rare. See CARD_ICON_* in game/cards.h.s
-## (not written yet) for the named constants once game/cards_data.s exists.
+## cards.png (user-authored placeholders): 28 frames, 16x41px each, order matches
+## game/cards_data.s's ids exactly — 0-2 = starter deck (Slash/Guard/Charge),
+## 3-16 = common, 17-24 = uncommon, 25-27 = rare (see design/cards.md's
+## approved 25-card pool). Frame index == card id directly — no translation
+## table needed (see gc_card_sprite_frame's removal note in cards_data.s).
 ##
 ## No more sprites yet — add further IMG2SP eval calls here as enemies get art.
 ## See design/enemies.md for the remaining catalog to draw.

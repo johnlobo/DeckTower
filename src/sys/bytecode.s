@@ -95,6 +95,8 @@ sys_bytecode_step::
     jp z, sbs_damage_if_status
     cp #OP_EXHAUST
     jp z, sbs_exhaust
+    cp #OP_STEAL_GOLD
+    jp z, sbs_steal_gold
 sbs_is_end:
     scf
     ret
@@ -108,9 +110,9 @@ sbc_apply_damage:
     add a, cbt_status_str(ix)
     ld b, a                        ;; b = total after Fuerza
 
-    ld a, cbt_status_weak(iy)
-    or a
-    jr z, sbc_w_done
+    ld a, cbt_status_weak(ix)      ;; Debilidad (-daño infligido, DESIGN.md)
+    or a                            ;; is the ATTACKER's own weak, not the
+    jr z, sbc_w_done                ;; target's — was checking (iy), backwards
     ld a, b
     srl a
     srl a                          ;; a = total/4
@@ -336,6 +338,11 @@ sbdis_skip:
     pop hl                        ;; restore bytecode cursor
     or a
     ret
+
+sbs_steal_gold:
+    inc hl                         ;; skip the value operand — sys/ must not
+    or a                           ;; touch game/run.s's run_gold, see
+    ret                            ;; sys/bytecode.h.s's doc comment
 
 sbs_exhaust:
     ld a, #1

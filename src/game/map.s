@@ -272,6 +272,30 @@ gmbc_b4:
 gmbc_done:
     ld a, b
     ld (game_map_candidate_count), a
+
+    ;; Default the selection to whichever candidate sits straight above the
+    ;; node we just came from (same branch as game_map_cursor_branch), not
+    ;; always the lowest-numbered one — per user direction, climbing a step
+    ;; should keep the cursor visually aligned instead of jumping to the
+    ;; leftmost option. Falls back to candidate 0 (already set above) if
+    ;; that branch isn't actually connected.
+    ld a, (game_map_cursor_branch)
+    ld hl, #game_map_candidates
+    ld c, #0
+gmbc_findsel_loop:
+    ld a, c
+    cp b                            ;; b = candidate_count, from just above
+    jr nc, gmbc_findsel_done        ;; scanned all candidates, no match
+    ld a, (game_map_cursor_branch)
+    cp (hl)
+    jr z, gmbc_findsel_match
+    inc hl
+    inc c
+    jr gmbc_findsel_loop
+gmbc_findsel_match:
+    ld a, c
+    ld (game_map_candidate_sel), a
+gmbc_findsel_done:
     ret
 
 ;;-----------------------------------------------------------------

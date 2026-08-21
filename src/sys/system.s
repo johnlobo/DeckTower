@@ -28,9 +28,12 @@
 nInterrupt:: .db 0
 
 ;;
-;; Start of _CODE area
-;; 
-.area _CODE
+;; Start of _CODE_BOOT area — fixed at 0x4000 (see main.s's _CODE_BOOT
+;; comment). int_handler1/sys_system_disable_firmware run before
+;; cpct_setVideoMode_asm disables the lower ROM, so this whole file must
+;; stay at 0x4000+.
+;;
+.area _CODE_BOOT
 
 
 

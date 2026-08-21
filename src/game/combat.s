@@ -19,6 +19,8 @@
 .include "cpctelera.h.s"
 .include "game/combat.h.s"
 .include "game/map.h.s"          ;; NODE_ELITE/NODE_BOSS, for combat_encounter_type
+.include "game/enemies_data.h.s" ;; ENEMY_L1_* ranges, for enemy selection below
+.include "game/cards_data.h.s"   ;; CARD_UPGRADED_BIT/CARD_ID_MASK/CARD_OVERLAY_FRAME, for gc_draw_card
 .include "globals.inc"
 
 ;;
@@ -47,56 +49,37 @@ gc_shuffle_tmp: .db 0
 ;; Scratch for hand rendering (never reentered mid-draw).
 gc_card_id: .db 0
 gc_card_x:   .db 0
+gc_draw_card_flags: .db 0   ;; gc_draw_card's own id+flag byte, stashed across
+                             ;; the base-sprite draw so the overlay check
+                             ;; below survives cpct_drawSprite_asm clobbering A
+gc_draw_card_dst:    .dw 0  ;; ditto for the destination address (DE gets
+                             ;; clobbered by cpct_drawSprite_asm too)
 gc_hand_i:   .db 0
 gc_hand_y:    .db 0
 gc_desc_ptr:   .dw 0
+gc_desc_name_buf: .ds 20
+gc_desc_rest_ptr: .dw 0
+gc_desc_name_len: .db 0
 gc_cost_digit:  .db 0
 gc_hand_input_locked: .db 0
 
-;; TEMP status-line text per card id (matches the test hand in game_combat_init
-;; and design/cards.md's sprite-strip order). Real text comes from the card
-;; catalog once game/cards_data.s exists — see combat.h.s.
-gc_card_desc:
-    .dw gc_desc_0, gc_desc_1, gc_desc_2, gc_desc_3, gc_desc_4
-    .dw gc_desc_5, gc_desc_6, gc_desc_7, gc_desc_8, gc_desc_9
-;; ALL CAPS, no '+': sys_text_draw_string's font strip covers space, !,-./
-;; digits, ':' (dedicated glyph at index 47, appended to font_chars_0.png —
-;; see sys/text.s's draw_string_2 _colon case; ':' used to alias onto digit
-;; '5' before this, a real bug hit in testing) and A-Z. Lowercase
-;; and '+' render as garbage glyphs (hit as a real bug, screenshot showed it).
-gc_desc_0: .asciz "HIT: 6DMG"
-gc_desc_1: .asciz "GUARD: 5BLK"
-gc_desc_2: .asciz "CHARGE: 8DMG, 2VUL"
-gc_desc_3: .asciz "SWIFT CUT: 3DMG, EXH"
-gc_desc_4: .asciz "TWIN STRIKE: 4DMG X2"
-gc_desc_5: .asciz "THRUST: 10DMG"
-gc_desc_6: .asciz "SCYTHE: 5DMG TO ALL"
-gc_desc_7: .asciz "BASTION: 8BLK"
-gc_desc_8: .asciz "BRACE: 3BLK, DRAW 1"
-gc_desc_9: .asciz "WAR CRY: 2STR"
-
-;; TEMP per-card cost + bytecode (see combat.h.s) — same id order as
-;; gc_card_desc/the test hand. Moves to game/cards_data.s with the real
-;; catalog.
-gc_card_cost: .db 1, 1, 2, 0, 1, 2, 1, 1, 0, 1
-gc_card_bytecode:
-    .dw gc_bc_0, gc_bc_1, gc_bc_2, gc_bc_3, gc_bc_4
-    .dw gc_bc_5, gc_bc_6, gc_bc_7, gc_bc_8, gc_bc_9
-gc_bc_0: .db OP_DAMAGE, 6, OP_END                                          ;; Slash
-gc_bc_1: .db OP_BLOCK, 5, OP_END                                           ;; Guard
-gc_bc_2: .db OP_DAMAGE, 8, OP_APPLY_STATUS, STATUS_VULN, 2, OP_END         ;; Charge
-gc_bc_3: .db OP_DAMAGE, 3, OP_EXHAUST, OP_END                              ;; Swift Cut
-gc_bc_4: .db OP_DAMAGE_REPEAT, 4, 2, OP_END                                ;; Twin Strike
-gc_bc_5: .db OP_DAMAGE, 10, OP_END                                         ;; Thrust
-gc_bc_6: .db OP_DAMAGE_ALL, 5, OP_END                                      ;; Scythe (single-target stub for now)
-gc_bc_7: .db OP_BLOCK, 8, OP_END                                           ;; Bastion
-gc_bc_8: .db OP_BLOCK, 3, OP_DRAW, 1, OP_END                               ;; Brace
-gc_bc_9: .db OP_APPLY_STATUS_SELF, STATUS_STR, 2, OP_END                   ;; War Cry
+;; Card catalog (gc_card_desc/gc_card_cost/gc_card_bytecode/gc_card_desc_
+;; num_offset) now lives in game/cards_data.s — see design/cards.md for the
+;; approved 25-card pool + 8-card starter this data implements.
 
 ;; HUD text pieces + scratch — see combat.h.s for the row/column layout
 gc_hud_sen:  .asciz "NRG:"
 gc_hud_s3:   .asciz "/"
 gc_hud_buf: .ds 20
+
+;; Top status bar — gold/level/map progress, drawn once at combat entry
+;; (nothing here changes DURING a fight, so no per-frame redraw needed)
+gc_top_s_gold:  .asciz "GOLD:"
+gc_top_s_lvl:   .asciz " LVL:"
+gc_top_s_step:  .asciz " STEP:"
+gc_top_s_slash: .asciz "/"
+gc_top_s_deck:  .asciz " DECK:"
+gc_top_buf: .ds 40
 gc_piles_s_deck: .asciz "DECK:"
 gc_piles_s_disc: .asciz "DSC:"
 gc_piles_s_exh:  .asciz "EXH:"
@@ -104,6 +87,25 @@ gc_endturn_s:    .asciz "ENTER: END TURN"
 gc_play_id:   .db 0
 gc_play_cost: .db 0
 gc_intent_val:  .db 0
+gc_intent_x:      .db 0
+gc_intent_status_type: .db 0
+gc_saved_life:     .db 0
+gc_saved_max_life: .db 0
+gc_desc_card_id:   .db 0
+gci_pick_a:        .db 0
+gci_pick_b:         .db 0
+gc_steal_amount:    .db 0
+gc_aoe_bytecode:   .dw 0
+gc_hit_is_atk:     .db 0
+gc_anim_state:     .db 0    ;; 0=idle, 1=blink-off wait, 2=number rising
+gc_anim_tick0:     .db 0    ;; nInterrupt baseline for the current phase
+gc_anim_x:         .db 0
+gc_anim_y:         .db 0
+gc_anim_value:     .db 0
+gc_anim_frames:    .db 0
+gc_hud_cursor_x:   .db 0
+gc_eff_color:      .db 0
+gc_eff_base:       .db 0
 gc_stat_icon:    .db 0
 gc_stat_val:      .db 0
 gc_stat_x:         .db 0
@@ -117,45 +119,31 @@ gc_erow_x:       .db 0
 gc_erow_h:        .db 0
 gc_erow_w:         .db 0
 gc_erow_chunk:      .db 0
+gc_erase_slot_x:  .db 0
 combat_over::  .db 0
+combat_target_sel:: .db 0   ;; 0/1 — which ec_state slot a single-target card
+                             ;; hits, only meaningful when combat_enemy_count=2
+combat_targeting:: .db 0    ;; 0=normal hand nav, 1=targeting mode: Space on
+                             ;; the selected card entered aim mode (arrow
+                             ;; shown), Left/Right now move the arrow instead
+                             ;; of the hand, Space confirms the attack, Esc
+                             ;; cancels back to hand nav without playing
 combat_encounter_type:: .db 0   ;; NODE_COMBAT/NODE_ELITE/NODE_BOSS — set by
                                  ;; game/app.s before calling game_combat_init
 
-;; TEMP four-enemy catalog (design/enemies.md's level-1 normals/elite/boss) —
-;; full catalog + data module (game/enemies_data.s) not built yet. Each
-;; enemy's turn is a fixed-cycle intention pattern, indexed by ec_state's
-;; turn_index and advanced/wrapped once per gc_run_enemy_turn call. Ids:
-;; 0/1=normal (picked at random for NODE_COMBAT), 2=elite (NODE_ELITE),
-;; 3=boss (NODE_BOSS) — matches assets/enemies.png's 4 sprite frames, in
-;; this same order.
-gc_enemy_life: .db 14, 16, 35, 80    ;; Esbirro Oxidado, Limo Acido, Verdugo Novato, El Carcelero
-gc_enemy_pattern_len: .db 3, 2, 3, 3
-gc_enemy_pattern_table:
-    .dw gc_pattern_esbirro, gc_pattern_limo, gc_pattern_elite, gc_pattern_boss
-gc_pattern_esbirro:                                ;; Ataca 6 / Ataca 6 / Bloquea 5
-    .dw gc_ebc_atk6a, gc_ebc_atk6b, gc_ebc_block5
-gc_pattern_limo:                                    ;; Bloquea 6 / Ataca 8
-    .dw gc_ebc_block6, gc_ebc_atk8
-gc_pattern_elite:                                   ;; Ataca 10 / Ataca 10 / Aplica 3 Debil
-    .dw gc_ebc_atk10a, gc_ebc_atk10b, gc_ebc_weak3
-gc_pattern_boss:                                    ;; Ataca 12 / Aplica 4 Vulnerable / Ataca 18
-    .dw gc_ebc_atk12, gc_ebc_vuln4, gc_ebc_atk18
-gc_ebc_atk6a:  .db OP_DAMAGE, 6, OP_END
-gc_ebc_atk6b:  .db OP_DAMAGE, 6, OP_END
-gc_ebc_block5: .db OP_BLOCK, 5, OP_END
-gc_ebc_block6: .db OP_BLOCK, 6, OP_END
-gc_ebc_atk8:   .db OP_DAMAGE, 8, OP_END
-gc_ebc_atk10a: .db OP_DAMAGE, 10, OP_END
-gc_ebc_atk10b: .db OP_DAMAGE, 10, OP_END
-gc_ebc_weak3:  .db OP_APPLY_STATUS, STATUS_WEAK, 3, OP_END
-gc_ebc_atk12:  .db OP_DAMAGE, 12, OP_END
-gc_ebc_vuln4:  .db OP_APPLY_STATUS, STATUS_VULN, 4, OP_END
-gc_ebc_atk18:  .db OP_DAMAGE, 18, OP_END
+;; Enemy catalog (gc_enemy_life/gc_enemy_pattern_len/gc_enemy_pattern_table)
+;; now lives in game/enemies_data.s — Level 1's real 8-enemy roster from
+;; design/enemies.md. Levels 2/3 aren't wired in yet (no level-progression
+;; system — run_level always reads 1).
+
 ;; TEMP: no return-to-map wiring yet (map->combat transition is still a
 ;; placeholder, see CLAUDE.md's "what's not built") — combat just freezes
 ;; here once won/lost.
-gc_over_s_victory: .asciz "VICTORY"
-gc_over_s_defeat:  .asciz "DEFEATED"
+gc_over_s_victory: .asciz "PLAYER WINS"
+gc_over_s_defeat:  .asciz "ENEMY WINS"
+gc_turn_s_player::  .asciz "PLAYER TURN"
+gc_turn_s_enemy:   .asciz "ENEMY TURN"
+gc_turn_s_end:     .asciz "END OF TURN"
 
 ;;
 ;; Start of _CODE area
@@ -180,6 +168,15 @@ game_combat_init::
                                        ;; inherited the first one's "over" flag
                                        ;; and froze immediately (real bug hit
                                        ;; in testing)
+
+    ld a, (pc_state+pc_life)          ;; stash life/max_life BEFORE zeroing —
+    ld (gc_saved_life), a             ;; HP carries over between fights in
+    ld a, (pc_state+pc_max_life)      ;; the same run (StS-style); only reset
+    ld (gc_saved_max_life), a         ;; to full below if this is the very
+                                       ;; first fight ever (both were still 0,
+                                       ;; nothing to carry) or the player just
+                                       ;; died (life was 0 — fresh run)
+
     ld hl, #pc_state
     ld b, #sizeof_pc
     xor a
@@ -196,53 +193,104 @@ gci_ec_zero:
     inc hl
     djnz gci_ec_zero
 
-    ;; placeholder player values
-    ld a, #50
+    ld a, (gc_saved_max_life)
+    or a
+    jr z, gci_life_full                ;; never initialized: full life
+    ld a, (gc_saved_life)
+    or a
+    jr z, gci_life_full                ;; player just died: fresh run, full life
+    ld a, (gc_saved_life)              ;; otherwise carry over as-is
+    ld (pc_state+pc_life), a
+    ld a, (gc_saved_max_life)
+    ld (pc_state+pc_max_life), a
+    jr gci_life_done
+gci_life_full:
+    ld a, #50                          ;; placeholder player values
     ld (pc_state+pc_life), a
     ld (pc_state+pc_max_life), a
+gci_life_done:
     ld a, #3
     ld (pc_state+pc_energy), a
     ld (pc_state+pc_energy_max), a
 
-    ;; TEMP DIAGNOSTIC (V.067): encounter_type branch bypassed — isolating a
-    ;; crash-on-any-card-play bug, see combat.h.s note. Back to V.064's plain
-    ;; random pick regardless of combat_encounter_type.
-    ld a, #1
-    call sys_util_get_random_number   ;; a = 0 or 1
-    ld (ec_state+ec_enemy_id), a
-    ld hl, #gc_enemy_life
-    ld e, a
-    ld d, #0
-    add hl, de
-    ld a, (hl)
-    ld (ec_state+ec_life), a
-    ld (ec_state+ec_max_life), a
     xor a
-    ld (ec_state+ec_turn_index), a
+    ld (combat_target_sel), a
+    ld (combat_targeting), a
 
+    ;; Enemy selection, by combat_encounter_type (set by game/app.s from
+    ;; game_map_get_target_type right before this runs), from the Level 1
+    ;; roster (game/enemies_data.s): NODE_ELITE picks one of the 2 elites at
+    ;; random, NODE_BOSS is the single dedicated boss. NODE_COMBAT (including
+    ;; the default 0 at boot, before any node is picked) is a coin flip — per
+    ;; user direction, NOT every normal fight should be the two-enemy PAIR
+    ;; encounter, only some of them: 50% single (one of the 5 normals,
+    ;; random), 50% the pair (two DISTINCT normals, both random).
+    ld a, (combat_encounter_type)
+    cp #NODE_ELITE
+    jr z, gci_elite
+    cp #NODE_BOSS
+    jr z, gci_boss
+
+    ld a, #1
+    call sys_util_get_random_number
+    or a
+    jr z, gci_normal_single
+
+    ld a, #(ENEMY_L1_NORMAL_COUNT-1)
+    call sys_util_get_random_number
+    add a, #ENEMY_L1_NORMAL_FIRST
+    ld (gci_pick_a), a
+gci_pick_b_retry:
+    ld a, #(ENEMY_L1_NORMAL_COUNT-1)
+    call sys_util_get_random_number
+    add a, #ENEMY_L1_NORMAL_FIRST
+    ld b, a
+    ld a, (gci_pick_a)
+    cp b
+    jr z, gci_pick_b_retry           ;; must differ from slot 0's pick
+    ld a, b
+    ld (gci_pick_b), a
+
+    ld a, #2
+    ld (combat_enemy_count), a
+    ld a, (gci_pick_a)
+    ld ix, #ec_state
+    call gci_init_enemy_slot
+    ld a, (gci_pick_b)
+    ld ix, #(ec_state+sizeof_ec)
+    call gci_init_enemy_slot
+    jr gci_enemy_done
+
+gci_normal_single:
     ld a, #1
     ld (combat_enemy_count), a
+    ld a, #(ENEMY_L1_NORMAL_COUNT-1)
+    call sys_util_get_random_number
+    add a, #ENEMY_L1_NORMAL_FIRST
+    ld ix, #ec_state
+    call gci_init_enemy_slot
+    jr gci_enemy_done
 
-    ;; starter deck, per DESIGN.md's starting deck: Slash x4 (id0),
-    ;; Guard x3 (id1), Charge x1 (id2) — 8 cards total.
-    ld hl, #combat_deck
-    ld (hl), #0
-    inc hl
-    ld (hl), #0
-    inc hl
-    ld (hl), #0
-    inc hl
-    ld (hl), #0
-    inc hl
-    ld (hl), #1
-    inc hl
-    ld (hl), #1
-    inc hl
-    ld (hl), #1
-    inc hl
-    ld (hl), #2
-    ld a, #COMBAT_DECK_MAX
-    ld (combat_deck_count), a
+gci_elite:
+    ld a, #1
+    ld (combat_enemy_count), a
+    ld a, #(ENEMY_L1_ELITE_COUNT-1)
+    call sys_util_get_random_number
+    add a, #ENEMY_L1_ELITE_FIRST
+    ld ix, #ec_state
+    call gci_init_enemy_slot
+    jr gci_enemy_done
+
+gci_boss:
+    ld a, #1
+    ld (combat_enemy_count), a
+    ld a, #ENEMY_L1_BOSS
+    ld ix, #ec_state
+    call gci_init_enemy_slot
+gci_enemy_done:
+
+    call game_run_copy_deck_to_combat ;; the player's REAL deck (game/run.s)
+                                       ;; — no longer a hardcoded test deck
     xor a
     ld (combat_discard_count), a
     ld (combat_exhaust_count), a
@@ -252,6 +300,86 @@ gci_ec_zero:
     call gc_shuffle_deck
     ld b, #COMBAT_DRAW_SIZE
     jp gc_draw_cards
+
+;;-----------------------------------------------------------------
+;; gci_init_enemy_slot (internal)
+;;   Sets one ec_state slot's enemy_id, resets its turn_index, and looks up
+;;   its life/max_life from gc_enemy_life (game/enemies_data.s).
+;;   Input: A = enemy id, IX = ec_state slot base (ec_state or ec_state+sizeof_ec)
+;;   Modified: AF, DE, HL
+gci_init_enemy_slot:
+    ld ec_enemy_id(ix), a
+    xor a
+    ld ec_turn_index(ix), a
+    ld a, ec_enemy_id(ix)
+    ld hl, #gc_enemy_life
+    ld e, a
+    ld d, #0
+    add hl, de
+    ld a, (hl)
+    ld ec_life(ix), a
+    ld ec_max_life(ix), a
+    ret
+
+;;-----------------------------------------------------------------
+;; gc_apply_steal_gold (internal)
+;;   Deducts gc_steal_amount from run_gold, clamped at 0 (can't go
+;;   negative), then redraws just the "GOLD:n" segment of the topbar in
+;;   place — the only topbar field that ever changes mid-combat (see
+;;   gc_redraw_topbar_gold's own comment for why this is a targeted
+;;   redraw, not a call to game_combat_draw_topbar).
+;;   Input: gc_steal_amount
+;;   Modified: AF, BC, DE, HL
+gc_apply_steal_gold:
+    ld a, (gc_steal_amount)
+    ld c, a
+    ld b, #0
+    ld hl, (run_gold)
+    or a
+    sbc hl, bc
+    jr nc, gasg_ok
+    ld hl, #0                          ;; can't steal more gold than the player has
+gasg_ok:
+    ld (run_gold), hl
+    jp gc_redraw_topbar_gold
+
+;;-----------------------------------------------------------------
+;; gc_redraw_topbar_gold (internal)
+;;   Redraws just the "GOLD:n" segment of the topbar in place. Deliberately
+;;   NOT a call to game_combat_draw_topbar: that function rebuilds its
+;;   whole multi-segment row (GOLD/LVL/STEP/DECK, DE-threaded through
+;;   several sys_text_str_copy/gc_word2asc/gc_num2asc calls) into gc_top_
+;;   buf and was written assuming it only ever runs once, at combat entry
+;;   (see its own doc comment) — calling it a second time mid-fight (from
+;;   here, the first time anything makes gold change during combat)
+;;   corrupted the whole row on screen (real bug hit in testing, root cause
+;;   not pinned down). Since LVL/STEP/DECK never change mid-fight anyway,
+;;   sidestepping the whole rebuild and only touching the GOLD field avoids
+;;   the bug AND is cheaper.
+;;   Modified: AF, BC, DE, HL
+gc_redraw_topbar_gold:
+    ld b, #2                           ;; same row/column as game_combat_
+    ld c, #2                           ;; draw_topbar's own "GOLD:" position
+    ld d, #9
+    ld e, #18                          ;; "GOLD:" (10 bytes) + up to 4
+    call gc_erase_row                  ;; digits (8 bytes) — safe margin
+
+    ld hl, #gc_top_s_gold
+    ld de, #gc_hud_buf                 ;; small scratch, not gc_top_buf —
+    call sys_text_str_copy             ;; keeps this fully independent of
+    ld hl, (run_gold)                  ;; game_combat_draw_topbar's own state
+    call gc_word2asc
+    xor a
+    ld (de), a
+
+    ld b, #2
+    ld c, #2
+    ld de, #0xC000
+    call cpct_getScreenPtr_asm
+    ex de, hl
+    ld hl, #gc_hud_buf
+    ld c, #0
+    jp sys_text_draw_string
 
 ;;-----------------------------------------------------------------
 ;; gc_shuffle_deck (internal)
@@ -310,13 +438,19 @@ gc_reshuffle_discard_into_deck:
 ;; gc_draw_cards (internal)
 ;;   Input: B = how many cards to move from combat_deck into combat_hand
 ;;   (appended after the current hand). Reshuffles discard into deck when
-;;   the deck runs out; stops silently if both are empty.
+;;   the deck runs out; stops silently if both are empty OR the hand is
+;;   already at COMBAT_HAND_MAX (real risk now that OP_DRAW cards can stack
+;;   draws mid-turn on top of the starting 5-card hand, unlike the old
+;;   fixed single call at turn start).
 ;;   Modified: AF, BC, DE, HL
 gc_draw_cards:
 gdc_loop:
     ld a, b
     or a
     ret z
+    ld a, (combat_hand_count)
+    cp #COMBAT_HAND_MAX
+    ret nc
     push bc                           ;; preserve remaining-draw count — gc_reshuffle_discard_into_deck
                                        ;; below clobbers BC via ldir, must survive it
     ld a, (combat_deck_count)
@@ -411,6 +545,54 @@ gdh_loop:
     ret
 
 ;;-----------------------------------------------------------------
+;;
+;; gc_draw_card
+;;
+;;  Single draw path for card art, used everywhere a card sprite is shown
+;;  (hand fan, reward screen) — draws the base sprite at DE, then the
+;;  upgrade overlay (transparent frame CARD_OVERLAY_FRAME: yellow border +
+;;  recoloured cost-badge patch, masked so only its non-transparent pixels
+;;  land) on top if the id's CARD_UPGRADED_BIT is set. Centralising this one
+;;  spot means the overlay never needs separate wiring per screen, and
+;;  correctly rides along in the hand fan (drawn in the same z-order as the
+;;  base card each card covers, so it gets hidden/shown exactly like the
+;;  card art itself — see brainstorming notes, 2026-08-21).
+;;  Input:  A = card id, bit 7 set if upgraded (CARD_UPGRADED_BIT)
+;;          DE = destination screen address
+;;  Output:
+;;  Modified: AF, BC, DE, HL, IX
+;;
+gc_draw_card::
+    ld (gc_draw_card_flags), a
+    ld (gc_draw_card_dst), de
+    and #CARD_ID_MASK
+    ld hl, #_s_cards_00
+    ld bc, #(S_CARDS_WIDTH*S_CARDS_HEIGHT)
+gdcard_loop:
+    or a
+    jr z, gdcard_frame_found
+    add hl, bc
+    dec a
+    jr gdcard_loop
+gdcard_frame_found:
+    ld c, #S_CARDS_WIDTH
+    ld b, #S_CARDS_HEIGHT
+    call cpct_drawSprite_asm
+
+    ld a, (gc_draw_card_flags)
+    and #CARD_UPGRADED_BIT
+    ret z                              ;; not upgraded: base sprite is all there is
+
+    ld hl, #(_s_cards_00 + (S_CARDS_WIDTH*S_CARDS_HEIGHT*CARD_OVERLAY_FRAME))
+    push hl
+    pop bc                             ;; bc = overlay sprite ptr (masked draw wants source in BC)
+    ld de, (gc_draw_card_dst)
+    ld__ixl #S_CARDS_WIDTH
+    ld__ixh #S_CARDS_HEIGHT
+    ld hl, #transparency_table
+    jp cpct_drawSpriteMaskedAlignedTable_asm
+
+;;-----------------------------------------------------------------
 ;; gc_draw_hand_card_y (internal)
 ;;   Input: B = index into combat_hand, (gc_hand_y) = y px to draw at
 ;;   Modified: AF, BC, DE, HL
@@ -439,23 +621,13 @@ gc_draw_hand_card_y:
     ex de, hl                      ;; de = dst
     pop bc
     ld a, (gc_card_id)
-    ld hl, #_s_cards_00
-    ld bc, #(S_CARDS_WIDTH*S_CARDS_HEIGHT)
-gcdc_loop:
-    or a
-    jr z, gcdc_done
-    add hl, bc
-    dec a
-    jr gcdc_loop
-gcdc_done:
-    ld c, #S_CARDS_WIDTH
-    ld b, #S_CARDS_HEIGHT
-    call cpct_drawSprite_asm
+    call gc_draw_card
 
     ;; cost label, top-left corner of the card — DeckHero's small-digit HUD
-    ;; font (sys_text_draw_small_char_number), recoloured to yellow (pen 6 =
-    ;; firmware colour 24 in PALETTE0, same pen used for the map selector)
+    ;; font (sys_text_draw_small_char_number), recoloured to Orange (pen 5 =
+    ;; firmware colour 15 in PALETTE0)
     ld a, (gc_card_id)
+    and #CARD_ID_MASK                ;; strip CARD_UPGRADED_BIT before indexing
     ld hl, #gc_card_cost
     ld e, a
     ld d, #0
@@ -473,7 +645,7 @@ gcdc_done:
     call cpct_getScreenPtr_asm     ;; hl = addr
     ex de, hl                      ;; de = dst
     ld a, (gc_cost_digit)
-    ld b, #6                       ;; pen 6 = bright yellow
+    ld b, #5                       ;; pen 5 = Orange (PALETTE0)
     call sys_text_draw_small_char_number
     ret
 
@@ -525,6 +697,16 @@ gcrh_pass_done:
 ;;  See combat.h.s.
 ;;
 game_combat_draw_desc::
+    ;; IY protection: gc_draw_desc_effective (tail-called below) uses IY to
+    ;; resolve the target enemy (gc_resolve_current_target). This routine
+    ;; is called from game_combat_hand_prev/next, which sys_input_generic_
+    ;; update reaches via a bare `jp` (not `call`) while mid-dispatch, using
+    ;; IY as its own live key-table walk pointer — same root cause as the
+    ;; V.065-V.070 crash (see combat.h.s). Clobbering IY here without
+    ;; restoring it corrupts that dispatch loop, causing a reset the moment
+    ;; a card whose description shows an effective value gets selected.
+    push iy
+
     ;; blank the previous line first (strings vary in length). Height must be
     ;; FONT_HEIGHT (9), not 8 — an 8px erase left the glyphs' bottom row behind
     ;; on every redraw, which accumulated into garbled-looking overlap after a
@@ -543,6 +725,7 @@ game_combat_draw_desc::
     ld d, #0
     add hl, de
     ld a, (hl)
+    and #CARD_ID_MASK                ;; strip CARD_UPGRADED_BIT before indexing
     add a, a                        ;; *2, word table
     ld hl, #gc_card_desc
     ld e, a
@@ -554,14 +737,174 @@ game_combat_draw_desc::
     ld a, (hl)
     ld (gc_desc_ptr+1), a
 
+    ;; Split the description at the colon: name (+colon) drawn in Sky Blue,
+    ;; the effect text after it drawn in white — as two separate draws from
+    ;; the start (per user direction: not a white pass then a colour
+    ;; overdraw). Copies "NAME:" out of the shared gc_card_desc string into
+    ;; scratch, NUL-terminated right after the colon; never touches the
+    ;; read-only description table itself.
+    ld hl, (gc_desc_ptr)
+    ld de, #gc_desc_name_buf
+    ld b, #0                        ;; b = name length incl. colon (chars)
+gcdd_copy_name:
+    ld a, (hl)
+    ld (de), a
+    inc hl
+    inc de
+    inc b
+    or a
+    jr z, gcdd_name_copied          ;; hit the string's own NUL (shouldn't
+                                     ;; happen — every description has a
+                                     ;; colon — but don't run off the end)
+    cp #58                          ;; ':'
+    jr nz, gcdd_copy_name
+    xor a
+    ld (de), a                      ;; NUL-terminate right after the colon
+gcdd_name_copied:
+    ld (gc_desc_rest_ptr), hl       ;; hl now points right after the colon
+    ld a, b
+    ld (gc_desc_name_len), a
+
     ld b, #COMBAT_DESC_Y
     ld c, #2                        ;; x=2 bytes, per user direction
     ld de, #0xC000
     call cpct_getScreenPtr_asm
-    ex de, hl                       ;; de = dst
-    ld hl, (gc_desc_ptr)            ;; hl = string
-    ld c, #0                        ;; colour index (bright white slot)
+    ex de, hl
+    ld hl, #gc_desc_name_buf
+    ld c, #9                        ;; colour index 9 = Sky Blue (sys/text.s)
     call sys_text_draw_string
+
+    ld a, (gc_desc_name_len)
+    add a, a                        ;; *FONT_WIDTH (2 bytes/char)
+    add a, #2                       ;; + the row's own x=2 start
+    ld c, a
+    ld b, #COMBAT_DESC_Y
+    ld de, #0xC000
+    call cpct_getScreenPtr_asm
+    ex de, hl
+    ld hl, (gc_desc_rest_ptr)
+    ld c, #0                        ;; bright white
+    call sys_text_draw_string
+
+    call gc_draw_desc_effective
+    pop iy
+    ret
+
+;;-----------------------------------------------------------------
+;; gc_draw_desc_effective (internal)
+;;   If the selected card is a single-hit attack (OP_DAMAGE/OP_DAMAGE_
+;;   REPEAT) or a block card (OP_BLOCK), and the player's current Fuerza/
+;;   Debilidad/Destreza actually change its value, shows the EFFECTIVE
+;;   value (small digits, right edge of the desc row) coloured green if
+;;   raised, red if lowered — matches the enemy intention's own colouring
+;;   (gc_compute_effective_atk/blk). Silent no-op if unchanged (nothing to
+;;   flag) or the card isn't attack/block (heal/draw/status cards, etc).
+;;   Modified: AF, BC, DE, HL, IX
+gc_draw_desc_effective:
+    ld a, (combat_hand_sel)
+    ld hl, #combat_hand
+    ld e, a
+    ld d, #0
+    add hl, de
+    ld a, (hl)                        ;; card id (raw, may carry CARD_UPGRADED_BIT)
+    ld (gc_desc_card_id), a
+    and #CARD_ID_MASK                 ;; strip the flag before indexing
+    add a, a
+    ld hl, #gc_card_bytecode
+    ld e, a
+    ld d, #0
+    add hl, de
+    ld e, (hl)
+    inc hl
+    ld d, (hl)
+    ex de, hl                         ;; hl = bytecode
+    ld a, (hl)                        ;; opcode
+    inc hl
+    ld b, (hl)                        ;; base value (op,val,... shape, true
+                                       ;; for OP_DAMAGE/OP_DAMAGE_REPEAT/
+                                       ;; OP_BLOCK alike)
+    ld ix, #pc_state
+    cp #OP_DAMAGE
+    jr z, gcde_atk
+    cp #OP_DAMAGE_REPEAT
+    jr z, gcde_atk
+    cp #OP_BLOCK
+    jr z, gcde_blk
+    ret                                ;; not attack/block: nothing to show
+gcde_atk:
+    ld a, b
+    call gc_resolve_current_target    ;; iy = the enemy this would actually hit
+    call gc_compute_incoming_atk
+    jr gcde_check
+gcde_blk:
+    ld a, b
+    call gc_compute_effective_blk
+gcde_check:
+    ld (gc_intent_val), a             ;; reuse the same scratch as intention
+    ld a, (gc_eff_color)
+    cp #15
+    ret z                              ;; unchanged: nothing to flag
+
+    ;; decompose first, so we know whether the effective number needs one
+    ;; or two character-cells overwritten (e.g. base "8" boosted to "10")
+    ld a, (gc_intent_val)
+    ld (gc_stat_units), a
+    xor a
+    ld (gc_stat_tens), a
+gcde_tens_loop:
+    ld a, (gc_stat_units)
+    cp #10
+    jr c, gcde_tens_done
+    sub #10
+    ld (gc_stat_units), a
+    ld a, (gc_stat_tens)
+    inc a
+    ld (gc_stat_tens), a
+    jr gcde_tens_loop
+gcde_tens_done:
+    ;; pixel X of the base description's own number — overwrite it in
+    ;; place instead of appending a separate badge (COMBAT_DESC_Y row
+    ;; starts at x=2 bytes, per user direction — see game_combat_draw_desc)
+    ld a, (gc_desc_card_id)
+    and #CARD_ID_MASK                 ;; strip CARD_UPGRADED_BIT before indexing
+    ld hl, #gc_card_desc_num_offset
+    ld e, a
+    ld d, #0
+    add hl, de
+    ld a, (hl)                        ;; char offset
+    add a, a                          ;; * 2 (font is 2 bytes/char wide,
+    add a, #2                         ;; sys/text.s's FONT_WIDTH) + the
+    ld (gc_stat_x), a                 ;; row's own x=2 start
+    ld a, #COMBAT_DESC_Y
+    ld (gc_stat_num_y), a
+
+    ld b, #COMBAT_DESC_Y
+    ld a, (gc_stat_x)
+    ld c, a
+    ld d, #9                          ;; sys/text.s's FONT_HEIGHT
+    ld a, (gc_stat_tens)
+    or a
+    ld e, #4                          ;; 2 chars (2 bytes each) if two digits
+    jr nz, gcde_erase
+    ld e, #2                          ;; 1 char if one digit
+gcde_erase:
+    call gc_erase_row
+
+    ld a, (gc_stat_tens)
+    or a
+    jr z, gcde_units_only
+    ld a, (gc_eff_color)
+    ld b, a
+    ld a, (gc_stat_tens)
+    call gc_draw_big_digit_at
+    ld a, (gc_stat_x)
+    add a, #2                         ;; FONT_WIDTH — next character cell
+    ld (gc_stat_x), a
+gcde_units_only:
+    ld a, (gc_eff_color)
+    ld b, a
+    ld a, (gc_stat_units)
+    call gc_draw_big_digit_at
     ret
 
 ;;-----------------------------------------------------------------
@@ -581,27 +924,310 @@ game_combat_draw_actors::
     ld b, #S_ACTOR_HEIGHT
     call cpct_drawSprite_asm
 
+    ld a, (combat_enemy_count)
+    cp #2
+    jr z, gcda_pair
+
     ld a, (ec_state+ec_enemy_id)
-    ld hl, #_s_enemies_0
-    ld bc, #(S_ACTOR_WIDTH*S_ACTOR_HEIGHT)
-gcda_loop:
+    ld c, #ENEMY_X
+    jp gc_draw_enemy_sprite
+
+gcda_pair:
+    ;; skip dead slots — otherwise a redraw here (e.g. gc_flash_actor's
+    ;; un-flash after hitting the OTHER enemy) brings a dead enemy's sprite
+    ;; back from the grave (user-reported bug)
+    ld a, (ec_state+ec_life)
     or a
-    jr z, gcda_done
+    jr z, gcda_pair_slot1
+    ld a, (ec_state+ec_enemy_id)
+    ld c, #ENEMY_PAIR_X0
+    call gc_draw_enemy_sprite
+gcda_pair_slot1:
+    ld a, (ec_state+sizeof_ec+ec_life)
+    or a
+    ret z
+    ld a, (ec_state+sizeof_ec+ec_enemy_id)
+    ld c, #ENEMY_PAIR_X1
+    jp gc_draw_enemy_sprite
+
+;;-----------------------------------------------------------------
+;; gc_draw_enemy_sprite (internal)
+;;   Input: A = sprite frame index (ec_enemy_id), C = x (bytes)
+;;   Modified: AF, BC, DE, HL
+gc_draw_enemy_sprite:
+    ld (gc_stat_icon), a          ;; reuse scratch — not concurrently used
+    ld b, #ENEMY_Y
+    ld de, #0xC000
+    call cpct_getScreenPtr_asm    ;; hl = addr (b=ENEMY_Y, c=x already set)
+    ex de, hl                     ;; de = dst
+    ld hl, #_s_enemies_00              ;; img2tileset zero-pads the frame
+                                        ;; suffix to fit the total frame
+                                        ;; count's digit width — was "_0" at
+                                        ;; 4 frames, "_00" now at 25 (real
+                                        ;; gotcha hit going from 9 to 25)
+    ld a, (gc_stat_icon)
+    ld bc, #(S_ACTOR_WIDTH*S_ACTOR_HEIGHT)
+gcdes_loop:
+    or a
+    jr z, gcdes_done
     add hl, bc
     dec a
-    jr gcda_loop
-gcda_done:
-    ld b, #ENEMY_Y
-    ld c, #ENEMY_X
-    push hl
-    ld de, #0xC000
-    call cpct_getScreenPtr_asm
-    ex de, hl
-    pop hl
+    jr gcdes_loop
+gcdes_done:
     ld c, #S_ACTOR_WIDTH
     ld b, #S_ACTOR_HEIGHT
     call cpct_drawSprite_asm
     ret
+
+;;-----------------------------------------------------------------
+;; gc_erase_dead_enemies (internal)
+;;   Blanks out any enemy slot whose life is 0 — actor sprite, HUD badges,
+;;   intention icon. Harmless no-op to call repeatedly: erasing an already-
+;;   blank area just costs a few wasted cycles. Handles single-enemy fights
+;;   too now — a single-enemy fight ends combat immediately on death, but
+;;   the corpse's sprite was never actually erased before that, so it was
+;;   still on screen behind the PLAYER WINS window (user-reported).
+;;   Modified: AF, BC, DE, HL
+gc_erase_dead_enemies:
+    ld a, (combat_enemy_count)
+    cp #2
+    jr z, gede_pair
+
+    ld a, (ec_state+ec_life)
+    or a
+    ret nz                             ;; still alive: nothing to erase
+    ld b, #ENEMY_Y
+    ld c, #ENEMY_X
+    ld d, #S_ACTOR_HEIGHT
+    ld e, #S_ACTOR_WIDTH
+    call gc_erase_row
+    ld b, #COMBAT_HUD_Y
+    ld c, #ENEMY_X
+    ld d, #(S_SMALL_ICONS_HEIGHT+S_SMALL_NUMBERS_HEIGHT)
+    ld e, #24                          ;; matches game_combat_draw_hud's own
+    call gc_erase_row                  ;; single-enemy erase width
+    ld c, #ENEMY_X
+    jp gc_erase_intention_icon
+
+gede_pair:
+    ld a, (ec_state+ec_life)
+    or a
+    jr nz, gede_slot1
+    ld c, #ENEMY_PAIR_X0
+    call gc_erase_enemy_slot_visuals
+gede_slot1:
+    ld a, (ec_state+sizeof_ec+ec_life)
+    or a
+    ret nz
+    ld c, #ENEMY_PAIR_X1
+    jp gc_erase_enemy_slot_visuals
+
+;;-----------------------------------------------------------------
+;; gc_erase_enemy_slot_visuals (internal)
+;;   Blanks EVERYTHING drawn for one pair-mode enemy slot — actor sprite,
+;;   HUD life badge, intention icon — once it's confirmed dead. Input: C =
+;;   the slot's X (ENEMY_PAIR_X0/X1). Modified: AF, BC, DE, HL
+gc_erase_enemy_slot_visuals:
+    ld a, c
+    ld (gc_erase_slot_x), a
+    ld b, #ENEMY_Y
+    ld d, #S_ACTOR_HEIGHT
+    ld e, #S_ACTOR_WIDTH
+    call gc_erase_row
+    ld a, (gc_erase_slot_x)
+    ld c, a
+    ld b, #COMBAT_HUD_Y
+    ld d, #(S_SMALL_ICONS_HEIGHT+S_SMALL_NUMBERS_HEIGHT)
+    ld e, #16                         ;; LIFE (0-4) + SHIELD (4-8) + third
+                                       ;; status badge (8-16), whichever's active
+    call gc_erase_row
+    ld a, (gc_erase_slot_x)
+    ld c, a
+    jp gc_erase_intention_icon
+
+;;-----------------------------------------------------------------
+;;
+;; game_combat_draw_target_arrow
+;;
+;;  See combat.h.s. Points down at whichever enemy combat_target_sel picks —
+;;  only shown while combat_targeting=1 (aim mode, entered by pressing Space
+;;  on a single-target attack card). Hidden otherwise, even mid-nav.
+;;  Modified: AF, BC, DE, HL
+;;
+game_combat_draw_target_arrow::
+    ld a, (combat_enemy_count)
+    cp #2
+    ret nz
+
+    ld b, #COMBAT_ARROW_Y
+    ld c, #ENEMY_PAIR_X0
+    ld d, #S_ARROW_HEIGHT
+    ld e, #40                        ;; blank both arrow slots, whichever had it
+    call gc_erase_row
+
+    ld a, (combat_targeting)
+    or a
+    ret z                             ;; not aiming right now: stay hidden
+
+    ld a, (combat_target_sel)
+    or a
+    jr nz, gdta_slot1
+    ld a, #ENEMY_PAIR_X0
+    jr gdta_draw
+gdta_slot1:
+    ld a, #ENEMY_PAIR_X1
+gdta_draw:
+    ld c, a
+    ld b, #COMBAT_ARROW_Y
+    ld de, #0xC000
+    call cpct_getScreenPtr_asm
+    ex de, hl
+    ld hl, #_s_arrow
+    ld c, #S_ARROW_WIDTH
+    ld b, #S_ARROW_HEIGHT
+    call cpct_drawSprite_asm
+    ret
+
+;;-----------------------------------------------------------------
+;; gc_selected_card_is_single_target (internal)
+;;   A = 1 if combat_hand[combat_hand_sel]'s bytecode starts with OP_DAMAGE,
+;;   OP_DAMAGE_REPEAT or OP_APPLY_STATUS (single enemy hit), else A = 0
+;;   (OP_BLOCK/APPLY_STATUS_SELF/APPLY_STATUS_ALL/DAMAGE_ALL/empty hand —
+;;   nothing to aim at).
+;;   Modified: AF, BC, DE, HL
+gc_selected_card_is_single_target:
+    ld a, (combat_hand_count)
+    or a
+    jr z, gsst_no
+    ld a, (combat_hand_sel)
+    ld hl, #combat_hand
+    ld e, a
+    ld d, #0
+    add hl, de
+    ld a, (hl)                        ;; card id
+    and #CARD_ID_MASK                 ;; strip CARD_UPGRADED_BIT before indexing
+    add a, a
+    ld hl, #gc_card_bytecode
+    ld e, a
+    ld d, #0
+    add hl, de
+    ld e, (hl)
+    inc hl
+    ld d, (hl)
+    ex de, hl                         ;; hl = bytecode ptr
+    ld a, (hl)
+    cp #OP_DAMAGE
+    jr z, gsst_yes
+    cp #OP_DAMAGE_REPEAT
+    jr z, gsst_yes
+    cp #OP_APPLY_STATUS         ;; single-enemy status card (Taunt/Expose/
+    jr z, gsst_yes              ;; Venomous Touch) — also needs aiming in a
+                                 ;; two-enemy fight, or it'd always land on
+                                 ;; slot 0 regardless of which one you meant
+gsst_no:
+    xor a
+    ret
+gsst_yes:
+    ld a, #1
+    ret
+
+;;-----------------------------------------------------------------
+;;
+;; game_combat_toggle_target
+;;
+;;  See combat.h.s. Flips combat_target_sel to the OTHER enemy slot, only if
+;;  it's alive (no point aiming at a corpse) and there are two enemies.
+;;  Modified: AF, BC, DE, HL
+;;
+;;-----------------------------------------------------------------
+;; gc_targeting_flip (internal)
+;;   Flips combat_target_sel 0<->1, skipping to the other slot only if it's
+;;   alive (no-op if that slot is dead). Called from game_combat_hand_prev/
+;;   next while combat_targeting=1 — Left/Right move the arrow instead of
+;;   the hand selection during aim mode (only two enemies, so either
+;;   direction just flips). Redraws the arrow.
+;;   Modified: AF, BC, DE, HL
+gc_targeting_flip:
+    ld a, (combat_target_sel)
+    or a
+    jr nz, gctt_to0
+    ld a, (ec_state+sizeof_ec+ec_life)
+    or a
+    ret z                             ;; slot 1 dead: stay on slot 0
+    ld a, #1
+    jr gctt_store
+gctt_to0:
+    ld a, (ec_state+ec_life)
+    or a
+    ret z                             ;; slot 0 dead: stay on slot 1
+    xor a
+gctt_store:
+    ld (combat_target_sel), a
+    call game_combat_draw_target_arrow
+    jp game_combat_draw_desc          ;; different enemy may have different
+                                       ;; status (vuln/etc) — re-run
+                                       ;; gc_draw_desc_effective for it
+
+;;-----------------------------------------------------------------
+;; game_combat_cancel_targeting
+;;   Esc handler: leaves aim mode without playing the card (no energy spent,
+;;   card stays in hand), hides the arrow, returns control to normal
+;;   Left/Right hand nav. No-op if not currently aiming.
+;;   Modified: AF, BC, DE, HL
+game_combat_cancel_targeting::
+    ld a, (combat_targeting)
+    or a
+    ret z
+    xor a
+    ld (combat_targeting), a
+    jp game_combat_draw_target_arrow
+
+gc_abandon_s: .asciz "ABANDON COMBAT? Y/N"
+
+;;-----------------------------------------------------------------
+;; game_combat_esc_pressed
+;;   Key_Esc's real handler (see gc_hand_key_actions). While aiming, Esc
+;;   still just cancels targeting (game_combat_cancel_targeting) — same as
+;;   before. Otherwise it opens a Y/N confirmation; Y abandons the fight
+;;   and starts a fresh run (mirrors app.s's defeat path exactly: reset
+;;   _app_state to the map, game_map_init for a brand new map+run), N just
+;;   dismisses. Blocks on the Y/N wait (a deliberate modal pause, same as
+;;   model01's own quit dialog) but still pumps gc_hit_anim_tick so a
+;;   still-rising damage number doesn't freeze — see gc_wait_pumped's
+;;   comment for why that matters.
+;;   Modified: AF, BC, DE, HL
+game_combat_esc_pressed::
+    ld a, (combat_targeting)
+    or a
+    jp nz, game_combat_cancel_targeting
+
+    ld hl, #gc_abandon_s
+    call sys_messages_show
+
+gcep_wait:
+    call cpct_waitVSYNCStart_asm
+    call gc_hit_anim_tick
+    ld hl, #Key_Y
+    call cpct_isKeyPressed_asm
+    or a
+    jr nz, gcep_yes
+    ld hl, #Key_N
+    call cpct_isKeyPressed_asm
+    or a
+    jr nz, gcep_no
+    jr gcep_wait
+
+gcep_no:
+    jp sys_messages_close
+
+gcep_yes:
+    call sys_messages_close
+    call game_run_init_new            ;; fresh gold+deck too, not just a map
+    xor a
+    ld (_app_state), a
+    jp game_map_init                  ;; ends in game_map_render_all — full
+                                       ;; clear+redraw, fresh map+run, same
+                                       ;; as app.s's defeat path
 
 ;;-----------------------------------------------------------------
 ;; gc_erase_row (internal)
@@ -612,7 +1238,7 @@ gcda_done:
 ;;   erasing it. This was the real cause of the "cards/text don't erase"
 ;;   bug (every full-width erase in this file used width=80).
 ;;   Modified: AF, BC, DE, HL
-gc_erase_row:
+gc_erase_row::
     ld a, b
     ld (gc_erow_y), a
     ld a, c
@@ -651,6 +1277,221 @@ gcer_chunk_ok:
     sub (hl)
     ld (gc_erow_w), a
     jr gcer_loop
+
+;;-----------------------------------------------------------------
+;; gc_x_for_target (internal)
+;;   Input: IY = an enemy slot (ec_state or ec_state+sizeof_ec). Output:
+;;   C = that slot's screen X (bytes) — ENEMY_X in single-enemy fights,
+;;   ENEMY_PAIR_X0/X1 in two-enemy ones. Modified: AF, DE, HL
+gc_x_for_target:
+    ld a, (combat_enemy_count)
+    cp #2
+    jr z, gxft_pair
+    ld c, #ENEMY_X
+    ret
+gxft_pair:
+    push iy
+    pop hl
+    ld de, #(ec_state+sizeof_ec)
+    or a
+    sbc hl, de
+    jr nz, gxft_slot0
+    ld c, #ENEMY_PAIR_X1
+    ret
+gxft_slot0:
+    ld c, #ENEMY_PAIR_X0
+    ret
+
+;;-----------------------------------------------------------------
+;; gc_hit_anim_start (internal) / gc_hit_anim_tick (public)
+;;
+;;   Non-blocking replacement for the old gc_flash_actor/gc_show_damage_
+;;   number pair — those used sys_util_delay, which blocks the WHOLE game
+;;   (nothing else can run, including future idle animations) until the
+;;   hit-flash + floating number finished, several seconds later. Per user
+;;   direction: kick the animation off and RETURN immediately; a small
+;;   state machine (gc_anim_state) then advances itself one step per call
+;;   to gc_hit_anim_tick, which app.s's game_app_update calls every frame
+;;   regardless of what else is happening.
+;;
+;;   Timing uses nInterrupt (sys/system.s) — a free-running byte incremented
+;;   by EVERY raw interrupt (~300Hz on PAL CPC, not the 50Hz vsync rate
+;;   sys_util_delay waits on), wraps at 256. Elapsed time is computed as a
+;;   plain byte subtraction against a per-phase baseline (gc_anim_tick0),
+;;   which stays correct across the wrap as long as the compared interval
+;;   is well under 128 — true here (tens of ticks, not hundreds).
+;;
+;;   States (gc_anim_state): 0 = idle. 1 = blink-off (actor erased, waiting
+;;   GC_ANIM_FLASH_TICKS before redrawing it). 2 = number rising (one frame
+;;   drawn per GC_ANIM_RISE_TICKS, GC_ANIM_RISE_FRAMES total, 1px/frame).
+;;
+;;   NOTE for future idle animations: this is deliberately a SINGLE combat-
+;;   hit animation slot, not a general queue — only one hit animates at a
+;;   time (fine today, cards only ever land one hit at a time even for
+;;   Scythe's two sequential sys_bytecode_run calls). An idle-animation
+;;   system (continuous, per-character, running alongside this one) needs
+;;   its own state+tick pair following this same nInterrupt-baseline
+;;   pattern, not a shared one — see "velocidad a los comportamientos".
+;;
+GC_ANIM_FLASH_TICKS = 10  ;; raw interrupts (~300Hz) actor stays blinked off
+GC_ANIM_RISE_TICKS  = 30  ;; raw interrupts between each 1px rise step
+GC_ANIM_RISE_FRAMES = 10  ;; total rise steps
+GC_ANIM_START_Y_OFFSET = 20  ;; px below the actor's own Y to start from
+
+;;-----------------------------------------------------------------
+;; gc_wait_pumped (internal)
+;;   Same shape as sys_util_delay (B = vsyncs to wait), but calls
+;;   gc_hit_anim_tick once per vsync while waiting. Any OTHER blocking
+;;   delay in combat code (e.g. the pause between two enemies' attacks)
+;;   must use this instead of sys_util_delay directly — otherwise a hit
+;;   animation kicked off just before the wait sits in its blink-off
+;;   (erased) state the WHOLE time, since nothing calls gc_hit_anim_tick
+;;   until control returns to game_app_update's main loop. User-reported:
+;;   "mi personaje desaparece un par de segundos" — this was why.
+;;   Modified: AF, BC, DE, HL
+gc_wait_pumped:
+    push bc
+    call cpct_waitVSYNCStart_asm
+    call gc_hit_anim_tick
+    pop bc
+    djnz gc_wait_pumped
+    ret
+
+;;-----------------------------------------------------------------
+;; gc_show_banner (internal)
+;;   "PLAYER TURN"/"ENEMY TURN"/"END OF TURN" turn banners — sys_messages_
+;;   show draws it, held for GC_BANNER_HOLD vsyncs (pumped, so a still-
+;;   rising hit-damage number keeps animating instead of freezing — see
+;;   gc_wait_pumped), then closed (background restored). Unlike the
+;;   PLAYER WINS/ENEMY WINS window (gc_check_end), which stays up waiting
+;;   for a keypress, these are a brief non-blocking-to-the-player beat.
+;;   Input: HL = string. Modified: AF, BC, DE, HL
+GC_BANNER_HOLD = 40   ;; vsyncs, ~0.8s
+gc_show_banner::
+    call sys_messages_show
+    ld b, #GC_BANNER_HOLD
+    call gc_wait_pumped
+    jp sys_messages_close
+
+;;   Input: B = Y, C = the ACTOR's own X (same value gc_x_for_target
+;;   returns / PLAYER_X), A = damage. The number rises from just past the
+;;   sprite's right edge (C+S_ACTOR_WIDTH) — computed here, callers don't
+;;   need to offset it themselves.
+gc_hit_anim_start:
+    or a
+    ret z                              ;; 0 damage: nothing to animate
+    ld (gc_anim_value), a
+    ld a, b
+    add a, #GC_ANIM_START_Y_OFFSET     ;; start lower (near the sprite's
+    ld (gc_anim_y), a                  ;; middle/bottom), rise up from there
+
+    push bc
+    ld d, #S_ACTOR_HEIGHT               ;; blink OFF now — one-time, not
+    ld e, #S_ACTOR_WIDTH                ;; itself animated
+    call gc_erase_row
+    pop bc
+
+    ld a, c
+    add a, #S_ACTOR_WIDTH
+    ld (gc_anim_x), a
+
+    ld a, #1
+    ld (gc_anim_state), a
+    ld a, (nInterrupt)
+    ld (gc_anim_tick0), a
+    ret
+
+gc_hit_anim_tick::
+    ld a, (gc_anim_state)
+    or a
+    ret z                               ;; idle: cheap early exit
+
+    ld a, (nInterrupt)
+    ld hl, #gc_anim_tick0
+    sub (hl)
+    ld b, a                             ;; b = ticks elapsed this phase
+
+    ld a, (gc_anim_state)
+    cp #1
+    jr z, ghat_flash_phase
+    jr ghat_rise_phase
+
+ghat_flash_phase:
+    ld a, b
+    cp #GC_ANIM_FLASH_TICKS
+    ret c                               ;; not due yet
+    call game_combat_draw_actors        ;; blink ON
+    ld a, #GC_ANIM_RISE_FRAMES
+    ld (gc_anim_frames), a
+    ld a, #2
+    ld (gc_anim_state), a
+    ld a, (nInterrupt)
+    ld (gc_anim_tick0), a
+    ret
+
+ghat_rise_phase:
+    ld a, b
+    cp #GC_ANIM_RISE_TICKS
+    ret c                               ;; not due yet
+
+    ;; erase wherever the number currently sits — harmless no-op the first
+    ;; time this phase runs (flash phase never drew a number there)
+    ld a, (gc_anim_x)
+    ld c, a
+    ld a, (gc_anim_y)
+    ld b, a
+    ld d, #S_SMALL_NUMBERS_HEIGHT
+    ld e, #4
+    call gc_erase_row
+
+    ld hl, #gc_anim_frames
+    dec (hl)
+    jr nz, ghat_next_frame
+    xor a
+    ld (gc_anim_state), a               ;; done — stays erased
+    ret
+
+ghat_next_frame:
+    ld a, (gc_anim_y)
+    dec a
+    ld (gc_anim_y), a
+    ld a, (gc_anim_x)
+    ld (gc_stat_x), a
+    ld a, (gc_anim_y)
+    ld (gc_stat_num_y), a
+
+    ld a, (gc_anim_value)
+    ld (gc_stat_units), a
+    xor a
+    ld (gc_stat_tens), a
+ghat_tens_loop:
+    ld a, (gc_stat_units)
+    cp #10
+    jr c, ghat_tens_done
+    sub #10
+    ld (gc_stat_units), a
+    ld a, (gc_stat_tens)
+    inc a
+    ld (gc_stat_tens), a
+    jr ghat_tens_loop
+ghat_tens_done:
+    ld a, (gc_stat_tens)
+    or a
+    jr z, ghat_units_only
+    ld a, (gc_stat_tens)
+    ld b, #4                            ;; pen 4 = FW_BRIGHT_RED
+    call gc_draw_small_digit_at
+    ld a, (gc_stat_x)
+    add a, #S_SMALL_NUMBERS_WIDTH
+    ld (gc_stat_x), a
+ghat_units_only:
+    ld a, (gc_stat_units)
+    ld b, #4
+    call gc_draw_small_digit_at
+
+    ld a, (nInterrupt)
+    ld (gc_anim_tick0), a
+    ret
 
 ;;-----------------------------------------------------------------
 ;; gc_erase_hand_area (internal)
@@ -692,6 +1533,9 @@ gc_hand_redraw:
 ;;   Cycle combat_hand_sel (wraps), then gc_hand_redraw.
 ;;   Modified: AF, BC, DE, HL
 game_combat_hand_prev::
+    ld a, (combat_targeting)
+    or a
+    jp nz, gc_targeting_flip          ;; aiming: move the arrow, not the hand
     ld a, (combat_hand_count)
     or a
     ret z
@@ -708,6 +1552,9 @@ gchp_store:
     jp gc_hand_redraw
 
 game_combat_hand_next::
+    ld a, (combat_targeting)
+    or a
+    jp nz, gc_targeting_flip          ;; aiming: move the arrow, not the hand
     ld a, (combat_hand_count)
     or a
     ret z
@@ -725,6 +1572,8 @@ gc_hand_key_actions:
     .dw Key_CursorLeft,  game_combat_hand_prev
     .dw Key_CursorRight, game_combat_hand_next
     .dw Key_Space,       game_combat_play_selected
+    .dw Key_Esc,         game_combat_esc_pressed ;; aim mode: cancel targeting;
+                                                  ;; otherwise: abandon-combat Y/N
     .dw Key_Return,      game_combat_end_turn   ;; big alphanumeric ENTER key
     .dw 0                                       ;; TEMP: Key_Enter binding
                                                  ;; removed — testing whether
@@ -739,9 +1588,31 @@ gc_hand_key_actions:
 ;;   Sets combat_over + shows VICTORIA/DERROTA if either side is at 0 life.
 ;;   Modified: AF, BC, DE, HL
 gc_check_end:
+    ;; finish any still-running hit animation (flash/rising number) before
+    ;; possibly showing PLAYER WINS/ENEMY WINS — otherwise the message can
+    ;; appear while the killing blow's corpse-erase/flash is still
+    ;; resolving in the background (user-reported: wanted the dead enemy
+    ;; fully gone before the message, not mid-animation). No-op if nothing
+    ;; is animating (gc_anim_state already 0).
+gcce_finish_anim:
+    ld a, (gc_anim_state)
+    or a
+    jr z, gcce_anim_done
+    call cpct_waitVSYNCStart_asm
+    call gc_hit_anim_tick
+    jr gcce_finish_anim
+gcce_anim_done:
+
     ld a, (ec_state+ec_life)
     or a
-    jr z, gcce_victory
+    jr nz, gcce_check_pc              ;; slot 0 still alive: not a victory
+    ld a, (combat_enemy_count)
+    cp #2
+    jr c, gcce_victory                ;; single-enemy fight, and it's dead
+    ld a, (ec_state+sizeof_ec+ec_life)
+    or a
+    jr z, gcce_victory                ;; both dead
+gcce_check_pc:
     ld a, (pc_state+pc_life)
     or a
     jr z, gcce_defeat
@@ -756,21 +1627,9 @@ gcce_defeat:
     ld (combat_over), a
     ld hl, #gc_over_s_defeat
 gcce_show:
-    ld (gc_desc_ptr), hl
-    ld b, #COMBAT_DESC_Y
-    ld c, #0
-    ld d, #9
-    ld e, #80
-    call gc_erase_row
-    ld b, #COMBAT_DESC_Y
-    ld c, #2
-    ld de, #0xC000
-    call cpct_getScreenPtr_asm
-    ex de, hl
-    ld hl, (gc_desc_ptr)
-    ld c, #0
-    call sys_text_draw_string
-    ret
+    jp sys_messages_show              ;; left on screen — app.s waits for a
+                                       ;; key then redraws the map/a fresh
+                                       ;; run, no need to sys_messages_close
 
 ;;-----------------------------------------------------------------
 ;;
@@ -806,6 +1665,10 @@ game_combat_hand_update::
     call cpct_isKeyPressed_asm
     or a
     ret nz
+    ld hl, #Key_Esc
+    call cpct_isKeyPressed_asm
+    or a
+    ret nz
     xor a
     ld (gc_hand_input_locked), a
     ret
@@ -831,6 +1694,10 @@ gchu_check:
     ld hl, #Key_Enter
     call cpct_isKeyPressed_asm
     or a
+    jr nz, gchu_lock
+    ld hl, #Key_Esc
+    call cpct_isKeyPressed_asm
+    or a
     ret z
 gchu_lock:
     ld a, #1
@@ -842,7 +1709,7 @@ gchu_lock:
 ;;   Input:  A = value (0-99), DE = dest ptr
 ;;   Output: DE advanced past the written ASCII digit(s), not null-terminated
 ;;   Modified: AF, BC
-gc_num2asc:
+gc_num2asc::
     cp #10
     jr c, gna_single
     ld b, #0
@@ -868,6 +1735,121 @@ gna_single:
     ld (de), a
     inc de
     ret
+
+;;-----------------------------------------------------------------
+;; gc_word2asc (internal)
+;;   Like gc_num2asc but for a full 16-bit value (0-9999) — gc_num2asc is
+;;   byte-only (correct for 0-99, garbage beyond that), and run_gold can
+;;   exceed 99 within a few fights. No leading zeros (single "0" for 0).
+;;   Input: HL = value, DE = dest. Output: DE advanced. Modified: AF, BC, HL
+;;   Modified: AF, BC, HL
+gc_word2asc::
+    xor a
+    ld (gw_started), a
+    ld bc, #1000
+    call gw_digit
+    ld bc, #100
+    call gw_digit
+    ld bc, #10
+    call gw_digit
+    ld a, l                           ;; units — always written, even if 0
+    add a, #48
+    ld (de), a
+    inc de
+    ret
+
+;; gw_digit (internal): extracts one digit for divisor BC from HL via
+;; repeated subtraction, writes it to (DE) unless it's a leading zero.
+;; Input: HL = remaining value, BC = divisor. Output: HL = remainder.
+gw_digit:
+    xor a
+    ld (gw_count), a
+gw_digit_loop:
+    or a
+    sbc hl, bc
+    jr c, gw_digit_restore
+    ld a, (gw_count)
+    inc a
+    ld (gw_count), a
+    jr gw_digit_loop
+gw_digit_restore:
+    add hl, bc
+    ld a, (gw_count)
+    or a
+    jr nz, gw_digit_write
+    ld a, (gw_started)
+    or a
+    ret z                              ;; leading zero: skip silently
+gw_digit_write:
+    ld a, #1
+    ld (gw_started), a
+    ld a, (gw_count)
+    add a, #48
+    ld (de), a
+    inc de
+    ret
+gw_started: .db 0
+gw_count:   .db 0
+
+;;-----------------------------------------------------------------
+;; game_combat_draw_topbar
+;;   "GOLD:n LVL:n STEP:n/n" — one line at the very top of the combat
+;;   screen. Nothing here changes during a fight, so this is only ever
+;;   called once, at combat entry (app.s), not redrawn per frame.
+;;   Modified: AF, BC, DE, HL
+game_combat_draw_topbar::
+    ld hl, #gc_top_s_gold
+    ld de, #gc_top_buf
+    call sys_text_str_copy
+    ld hl, (run_gold)
+    call gc_word2asc
+
+    ld hl, #gc_top_s_lvl
+    call sys_text_str_copy
+    ld a, (run_level)
+    call gc_num2asc
+
+    ld hl, #gc_top_s_step
+    call sys_text_str_copy
+    ;; game_map_cursor_step only advances on WIN (game_map_confirm_move,
+    ;; called from app.s's gau_combat_over), not at combat entry — reading
+    ;; it here showed the PREVIOUS fight's step for the whole current one
+    ;; (user-reported bug). Mirror confirm_move's own step math instead,
+    ;; without actually moving the cursor: not game_map_started yet -> step
+    ;; 0 (first pick); otherwise cursor_step+1 (the step about to be won).
+    ld a, (game_map_started)
+    or a
+    jr z, gdtb_step0
+    ld a, (game_map_cursor_step)
+    inc a
+    jr gdtb_step_1based
+gdtb_step0:
+    xor a
+gdtb_step_1based:
+    inc a                              ;; 0-based internally, show 1-based
+    call gc_num2asc
+
+    ld hl, #gc_top_s_slash
+    call sys_text_str_copy
+    ld a, #MAP_STEPS
+    call gc_num2asc
+
+    ld hl, #gc_top_s_deck
+    call sys_text_str_copy
+    ld a, (run_deck_count)
+    call gc_num2asc
+
+    xor a
+    ld (de), a
+
+    ld b, #2                           ;; y=2px, top of the screen — nothing
+    ld c, #2                           ;; else lives above COMBAT_ARROW_Y (18)
+    ld de, #0xC000
+    call cpct_getScreenPtr_asm
+    ex de, hl
+    ld hl, #gc_top_buf
+    ld c, #0
+    jp sys_text_draw_string
 
 ;;-----------------------------------------------------------------
 ;; gc_draw_status_icon (internal)
@@ -933,15 +1915,23 @@ gdsi_tens_loop:
 gdsi_tens_done:
     ld a, (gc_stat_tens)
     or a
-    jr z, gdsi_units_only
+    jr z, gdsi_single_digit
 
     ld a, (gc_stat_tens)
     ld b, #15                       ;; pen 15 = white — status-icon numbers,
     call gc_draw_small_digit_at     ;; per user direction (card cost stays
-                                     ;; yellow, pen 6, see gc_draw_hand_card_y)
+                                     ;; Orange, pen 5, see gc_draw_hand_card_y)
     ld a, (gc_stat_x)
     add a, #S_SMALL_NUMBERS_WIDTH
     ld (gc_stat_x), a               ;; units digit goes one digit-width right
+    jr gdsi_units_only
+gdsi_single_digit:
+    ld a, (gc_stat_x)               ;; single digit: shift right by one
+    add a, #S_SMALL_NUMBERS_WIDTH   ;; digit-width so it right-aligns with
+    ld (gc_stat_x), a               ;; where a 2-digit value's units digit
+                                     ;; would land (user-reported: single-
+                                     ;; digit values looked left-shifted
+                                     ;; next to two-digit ones)
 gdsi_units_only:
     ld a, (gc_stat_units)
     ld b, #15
@@ -968,6 +1958,29 @@ gc_draw_small_digit_at:
     ret
 
 ;;-----------------------------------------------------------------
+;; gc_draw_big_digit_at (internal)
+;;   Same as gc_draw_small_digit_at, but at the REGULAR font's size — used
+;;   only for overwriting a description's own damage/block number in place
+;;   (gc_draw_desc_effective), so it matches the surrounding text instead
+;;   of looking like a tiny mismatched badge.
+;;   Input: A = digit (0-9), B = colour. Reads (gc_stat_x),(gc_stat_num_y).
+;;   Modified: AF, BC, DE, HL
+gc_draw_big_digit_at:
+    ld (gc_stat_digit), a
+    push bc
+    ld a, (gc_stat_num_y)
+    ld b, a
+    ld a, (gc_stat_x)
+    ld c, a
+    ld de, #0xC000
+    call cpct_getScreenPtr_asm
+    ex de, hl
+    pop bc
+    ld a, (gc_stat_digit)
+    call sys_text_draw_big_char_number
+    ret
+
+;;-----------------------------------------------------------------
 ;;
 ;; game_combat_draw_hud
 ;;
@@ -982,84 +1995,263 @@ gc_draw_small_digit_at:
 ;;  Modified: AF, BC, DE, HL
 ;;
 game_combat_draw_hud::
-    ld a, (pc_state+pc_life)
-    ld d, a
-    ld a, #ICON_LIFE
+    ;; Badges are packed contiguously (no reserved gaps for absent status
+    ;; icons) — a full-width erase first, since a badge that was showing
+    ;; last frame but isn't active this frame may now sit past where the
+    ;; last active badge ends.
     ld b, #COMBAT_HUD_Y
     ld c, #PLAYER_X
+    ld d, #(S_SMALL_ICONS_HEIGHT+S_SMALL_NUMBERS_HEIGHT)
+    ld e, #30                         ;; room for LIFE+SHIELD+STR+DEX+WEAK+VULN
+    call gc_erase_row
+
+    ld a, #PLAYER_X
+    ld (gc_hud_cursor_x), a
+
+    ld a, (pc_state+pc_life)
+    ld d, a
+    ld b, #COMBAT_HUD_Y
+    ld a, (gc_hud_cursor_x)
+    ld c, a
+    ld a, #ICON_LIFE
     call gc_draw_status_icon
+    ld a, (gc_hud_cursor_x)
+    add a, #5
+    ld (gc_hud_cursor_x), a
 
     ld a, (pc_state+pc_block)
     ld d, a
-    ld a, #ICON_SHIELD
     ld b, #COMBAT_HUD_Y
-    ld c, #(PLAYER_X+5)
+    ld a, (gc_hud_cursor_x)
+    ld c, a
+    ld a, #ICON_SHIELD
     call gc_draw_status_icon
+    ld a, (gc_hud_cursor_x)
+    add a, #5
+    ld (gc_hud_cursor_x), a
 
     ld a, (pc_state+pc_status_str)
     or a
     jr z, gchud_no_pstr
     ld d, a
-    ld a, #ICON_FORCE
     ld b, #COMBAT_HUD_Y
-    ld c, #(PLAYER_X+10)
+    ld a, (gc_hud_cursor_x)
+    ld c, a
+    ld a, #ICON_FORCE
     call gc_draw_status_icon
+    ld a, (gc_hud_cursor_x)
+    add a, #5
+    ld (gc_hud_cursor_x), a
 gchud_no_pstr:
 
     ld a, (pc_state+pc_status_dex)
     or a
     jr z, gchud_no_pdex
     ld d, a
-    ld a, #ICON_DEXTERITY
     ld b, #COMBAT_HUD_Y
-    ld c, #(PLAYER_X+15)
+    ld a, (gc_hud_cursor_x)
+    ld c, a
+    ld a, #ICON_DEXTERITY
     call gc_draw_status_icon
+    ld a, (gc_hud_cursor_x)
+    add a, #5
+    ld (gc_hud_cursor_x), a
 gchud_no_pdex:
 
     ld a, (pc_state+pc_status_weak)
     or a
     jr z, gchud_no_pweak
     ld d, a
-    ld a, #ICON_WEAK
     ld b, #COMBAT_HUD_Y
-    ld c, #(PLAYER_X+20)
+    ld a, (gc_hud_cursor_x)
+    ld c, a
+    ld a, #ICON_WEAK
     call gc_draw_status_icon
+    ld a, (gc_hud_cursor_x)
+    add a, #5
+    ld (gc_hud_cursor_x), a
 gchud_no_pweak:
+
+    ld a, (pc_state+pc_status_vuln)   ;; user-reported: boss-inflicted
+    or a                               ;; Vulnerable on the PLAYER never
+    jr z, gchud_no_pvuln               ;; showed — no slot existed for it
+    ld d, a
+    ld b, #COMBAT_HUD_Y
+    ld a, (gc_hud_cursor_x)
+    ld c, a
+    ld a, #ICON_VULNERABLE
+    call gc_draw_status_icon
+gchud_no_pvuln:
+
+    ld a, (combat_enemy_count)
+    cp #2
+    jr z, gchud_pair
+
+    ld b, #COMBAT_HUD_Y
+    ld c, #ENEMY_X
+    ld d, #(S_SMALL_ICONS_HEIGHT+S_SMALL_NUMBERS_HEIGHT)
+    ld e, #24
+    call gc_erase_row
+
+    ld a, #ENEMY_X
+    ld (gc_hud_cursor_x), a
 
     ld a, (ec_state+ec_life)
     ld d, a
-    ld a, #ICON_LIFE
     ld b, #COMBAT_HUD_Y
-    ld c, #ENEMY_X
+    ld a, (gc_hud_cursor_x)
+    ld c, a
+    ld a, #ICON_LIFE
     call gc_draw_status_icon
+    ld a, (gc_hud_cursor_x)
+    add a, #5
+    ld (gc_hud_cursor_x), a
 
     ld a, (ec_state+ec_block)
     ld d, a
-    ld a, #ICON_SHIELD
     ld b, #COMBAT_HUD_Y
-    ld c, #(ENEMY_X+5)
+    ld a, (gc_hud_cursor_x)
+    ld c, a
+    ld a, #ICON_SHIELD
     call gc_draw_status_icon
+    ld a, (gc_hud_cursor_x)
+    add a, #5
+    ld (gc_hud_cursor_x), a
 
     ld a, (ec_state+ec_status_vuln)
     or a
     jr z, gchud_no_evuln
     ld d, a
-    ld a, #ICON_VULNERABLE
     ld b, #COMBAT_HUD_Y
-    ld c, #(ENEMY_X+10)
+    ld a, (gc_hud_cursor_x)
+    ld c, a
+    ld a, #ICON_VULNERABLE
     call gc_draw_status_icon
+    ld a, (gc_hud_cursor_x)
+    add a, #5
+    ld (gc_hud_cursor_x), a
 gchud_no_evuln:
 
     ld a, (ec_state+ec_status_poison)
     or a
     jr z, gchud_no_epoison
     ld d, a
-    ld a, #ICON_POISON
     ld b, #COMBAT_HUD_Y
-    ld c, #(ENEMY_X+15)
+    ld a, (gc_hud_cursor_x)
+    ld c, a
+    ld a, #ICON_POISON
     call gc_draw_status_icon
 gchud_no_epoison:
     ret
+
+gchud_pair:
+    ;; two-enemy encounter — LIFE + SHIELD + ONE more status badge per
+    ;; enemy (whichever is active, see gc_draw_pair_third_badge) — still no
+    ;; room for showing several status icons at once (combat.h.s's ENEMY_
+    ;; PAIR_X0/X1 note). Dead slots (life==0) are skipped entirely —
+    ;; gc_erase_dead_enemies already blanked the badges, redrawing them
+    ;; here every hud refresh would undo that. Tighter 4px spacing than
+    ;; single-enemy mode's 5px (three badges need to fit, not two).
+    ld a, (ec_state+ec_life)
+    or a
+    jr z, gchud_pair_slot1
+    ld d, a
+    ld a, #ICON_LIFE
+    ld b, #COMBAT_HUD_Y
+    ld c, #ENEMY_PAIR_X0
+    call gc_draw_status_icon
+
+    ld a, (ec_state+ec_block)
+    ld d, a
+    ld a, #ICON_SHIELD
+    ld b, #COMBAT_HUD_Y
+    ld c, #(ENEMY_PAIR_X0+4)
+    call gc_draw_status_icon
+
+    ld ix, #ec_state
+    ld c, #(ENEMY_PAIR_X0+8)
+    call gc_draw_pair_third_badge
+
+gchud_pair_slot1:
+    ld a, (ec_state+sizeof_ec+ec_life)
+    or a
+    ret z
+    ld d, a
+    ld a, #ICON_LIFE
+    ld b, #COMBAT_HUD_Y
+    ld c, #ENEMY_PAIR_X1
+    call gc_draw_status_icon
+
+    ld a, (ec_state+sizeof_ec+ec_block)
+    ld d, a
+    ld a, #ICON_SHIELD
+    ld b, #COMBAT_HUD_Y
+    ld c, #(ENEMY_PAIR_X1+4)
+    call gc_draw_status_icon
+
+    ld ix, #(ec_state+sizeof_ec)
+    ld c, #(ENEMY_PAIR_X1+8)
+    call gc_draw_pair_third_badge
+    ret
+
+;;-----------------------------------------------------------------
+;; gc_draw_pair_third_badge (internal)
+;;   Draws whichever status is active on this enemy slot, priority
+;;   Vulnerable > Debilidad > Veneno > Fuerza > Destreza (first one found,
+;;   only one shown — no room for more in pair mode). Unlike LIFE/SHIELD
+;;   (always drawn every refresh), this badge can go from "showing
+;;   something" to "showing nothing" (status decayed to 0) between
+;;   redraws, so it erases its own footprint first — otherwise the
+;;   previous frame's icon would linger with nothing overwriting it.
+;;   Input: IX = enemy slot, C = x. Modified: AF, BC, DE, HL
+gc_draw_pair_third_badge:
+    ld a, c
+    ld (gc_hud_cursor_x), a           ;; gc_erase_row below clobbers C
+    ld b, #COMBAT_HUD_Y
+    ld d, #(S_SMALL_ICONS_HEIGHT+S_SMALL_NUMBERS_HEIGHT)
+    ld e, #8
+    call gc_erase_row
+
+    ld a, cbt_status_vuln(ix)
+    or a
+    jr z, gptb_weak
+    ld d, a
+    ld a, #ICON_VULNERABLE
+    jr gptb_draw
+gptb_weak:
+    ld a, cbt_status_weak(ix)
+    or a
+    jr z, gptb_poison
+    ld d, a
+    ld a, #ICON_WEAK
+    jr gptb_draw
+gptb_poison:
+    ld a, cbt_status_poison(ix)
+    or a
+    jr z, gptb_str
+    ld d, a
+    ld a, #ICON_POISON
+    jr gptb_draw
+gptb_str:
+    ld a, cbt_status_str(ix)
+    or a
+    jr z, gptb_dex
+    ld d, a
+    ld a, #ICON_FORCE
+    jr gptb_draw
+gptb_dex:
+    ld a, cbt_status_dex(ix)
+    or a
+    ret z
+    ld d, a
+    ld a, #ICON_DEXTERITY
+gptb_draw:
+    push af                           ;; icon — B/C reload below only touches A/C
+    ld b, #COMBAT_HUD_Y
+    ld a, (gc_hud_cursor_x)
+    ld c, a
+    pop af
+    jp gc_draw_status_icon
 
 ;;-----------------------------------------------------------------
 ;; gc_remove_selected_card (internal)
@@ -1110,10 +2302,12 @@ grsc_have_cards:
 ;;
 ;; game_combat_play_selected
 ;;
-;;  Plays combat_hand[combat_hand_sel] against ec_state (enemy slot 0) if
-;;  pc_state has enough energy: subtracts the cost, runs the card's bytecode,
-;;  removes it from the hand, redraws. No-op (silently) if energy is short —
-;;  no discard pile, end-turn, or enemy AI yet, see combat.h.s.
+;;  Plays combat_hand[combat_hand_sel] if pc_state has enough energy. Against
+;;  a single enemy, or for a card with nothing to aim (block/status/AOE),
+;;  resolves immediately. Against two enemies with a single-target attack
+;;  card, the first Space press enters aim mode instead (combat_targeting=1,
+;;  arrow shown, no cost yet) — a second Space (gcps_confirm) then spends the
+;;  energy and resolves against combat_target_sel. See combat.h.s.
 ;;  Modified: AF, BC, DE, HL, IX, IY
 ;;
 game_combat_play_selected::
@@ -1127,7 +2321,8 @@ game_combat_play_selected::
     ld d, #0
     add hl, de
     ld a, (hl)
-    ld (gc_play_id), a
+    ld (gc_play_id), a                ;; raw (may carry CARD_UPGRADED_BIT)
+    and #CARD_ID_MASK                 ;; strip it before indexing
 
     ld hl, #gc_card_cost
     ld e, a
@@ -1139,12 +2334,47 @@ game_combat_play_selected::
     ld a, (pc_state+pc_energy)
     ld hl, #gc_play_cost
     cp (hl)
-    ret c                            ;; not enough energy: no-op
+    ret c                            ;; not enough energy: no-op (also blocks
+                                      ;; confirming an unaffordable card from
+                                      ;; aim mode — energy can't have changed
+                                      ;; while aiming, but check stays cheap)
 
+    ld a, (combat_targeting)
+    or a
+    jr nz, gcps_confirm               ;; already aiming: this Space confirms
+
+    call gc_selected_card_is_single_target
+    or a
+    jr z, gcps_deduct                 ;; not a single-target attack: play now
+    ld a, (combat_enemy_count)
+    cp #2
+    jr nz, gcps_deduct                ;; single-enemy fight: nothing to aim
+    ld a, (ec_state+ec_life)
+    or a
+    jr z, gcps_deduct                 ;; slot 0 already dead: only slot 1
+                                       ;; left, nothing to choose — hit it
+    ld a, (ec_state+sizeof_ec+ec_life)
+    or a
+    jr z, gcps_deduct                 ;; slot 1 already dead: only slot 0
+                                       ;; left, nothing to choose — hit it
+
+    ld a, #1                          ;; enter aim mode instead of playing:
+    ld (combat_targeting), a          ;; Left/Right now move the arrow, Space
+    jp game_combat_draw_target_arrow  ;; confirms, Esc cancels — no energy
+                                       ;; spent, card stays in hand until then
+
+gcps_confirm:
+    xor a
+    ld (combat_targeting), a
+
+gcps_deduct:
+    ld hl, #gc_play_cost
+    ld a, (pc_state+pc_energy)
     sub (hl)
     ld (pc_state+pc_energy), a
 
     ld a, (gc_play_id)
+    and #CARD_ID_MASK                ;; strip CARD_UPGRADED_BIT before indexing
     add a, a                         ;; *2, word table
     ld hl, #gc_card_bytecode
     ld e, a
@@ -1155,9 +2385,91 @@ game_combat_play_selected::
     ld d, (hl)
     ex de, hl                        ;; hl = bytecode
     ld ix, #pc_state
-    ld iy, #ec_state
+
+    ld a, (hl)                       ;; peek at the opcode without consuming
+    cp #OP_DAMAGE_ALL                ;; it — sys_bytecode_step needs to see
+    jr z, gcps_target_all            ;; it fresh when it actually runs
+    cp #OP_APPLY_STATUS_ALL          ;; Venomous Mist/Mass Weaken — same
+    jr z, gcps_target_all            ;; per-alive-slot re-run trick as DAMAGE_ALL
+
+    ld iy, #ec_state                 ;; target slot 0 by default — single-
+                                      ;; target cards
+    ld a, (combat_enemy_count)
+    cp #2
+    jr nz, gcps_target_ok            ;; single-enemy fight: always slot 0
+    ld a, (combat_target_sel)        ;; two-enemy fight: honour the arrow
+    or a
+    jr z, gcps_target_ok             ;; sel==0: slot 0 (already loaded)
+    ld iy, #(ec_state+sizeof_ec)     ;; sel==1: slot 1
+gcps_target_ok:
+    ld a, ec_life(iy)
+    or a
+    jr nz, gcps_target_alive
+    ld iy, #ec_state                 ;; chosen slot is dead: fall back to
+                                      ;; the other one (if it's the one alive)
+    ld a, ec_life(iy)
+    or a
+    jr nz, gcps_target_alive
+    ld iy, #(ec_state+sizeof_ec)
+gcps_target_alive:
+    ld a, (hl)                       ;; peek again: only attack cards get a
+    cp #OP_DAMAGE                    ;; hit flash + floating number
+    jr z, gcps_p_atk
+    cp #OP_DAMAGE_REPEAT
+    jr nz, gcps_p_not_atk
+gcps_p_atk:
+    ld a, #1
+    jr gcps_p_flag
+gcps_p_not_atk:
+    xor a
+gcps_p_flag:
+    ld (gc_hit_is_atk), a
     call sys_bytecode_run
 
+    ld a, (gc_hit_is_atk)
+    or a
+    jr z, gcps_p_no_flash
+    ld b, #ENEMY_Y
+    call gc_x_for_target             ;; iy unchanged by sys_bytecode_run
+    ld a, (sys_bytecode_last_damage)
+    call gc_hit_anim_start            ;; no-op internally if damage is 0
+gcps_p_no_flash:
+    jr gcps_ran
+
+gcps_target_all:
+    ;; OP_DAMAGE_ALL (Scythe, Power Wave) / OP_APPLY_STATUS_ALL (Venomous
+    ;; Mist, Mass Weaken): run the WHOLE card bytecode once per alive enemy
+    ;; slot — sys_bytecode_run consumes/advances HL as it interprets, so it
+    ;; must be reloaded from the bytecode's start before each run. Fine for
+    ;; the current catalog (every ALL-scoped card is just the ALL op plus
+    ;; OP_EXHAUST — OP_EXHAUST is idempotent, safe to hit twice on a 2-enemy
+    ;; fight); a card mixing an ALL op with a self-effect would double-apply
+    ;; the self-effect and need a different approach.
+    ld (gc_aoe_bytecode), hl
+    ld a, (ec_state+ec_life)
+    or a
+    jr z, gcps_all_slot1
+    ld iy, #ec_state
+    call sys_bytecode_run
+    ld b, #ENEMY_Y
+    call gc_x_for_target
+    ld a, (sys_bytecode_last_damage)
+    call gc_hit_anim_start            ;; no-op internally if damage is 0
+gcps_all_slot1:
+    ld a, (combat_enemy_count)
+    cp #2
+    jr nz, gcps_ran                  ;; single-enemy fight: only one target
+    ld a, (ec_state+sizeof_ec+ec_life)
+    or a
+    jr z, gcps_ran
+    ld hl, (gc_aoe_bytecode)
+    ld iy, #(ec_state+sizeof_ec)
+    call sys_bytecode_run
+    ld b, #ENEMY_Y
+    call gc_x_for_target
+    ld a, (sys_bytecode_last_damage)
+    call gc_hit_anim_start            ;; no-op internally if damage is 0
+gcps_ran:
     ld a, (sys_bytecode_exhaust)
     or a
     jr z, gcps_discard
@@ -1169,24 +2481,144 @@ gcps_discard:
     call gc_discard_card
 gcps_removed:
     call gc_remove_selected_card
-    call gc_check_end
-    ld a, (combat_over)
-    or a
-    ret nz                            ;; card just won the fight: leave the VICTORIA message up
 
+    ld a, (sys_bytecode_pending_draw) ;; OP_DRAW (Brace/Swift Theft/Offering)
+    or a                               ;; — sys/bytecode.s only accumulates
+    jr z, gcps_no_draw                 ;; this counter, game/combat.s is the
+    ld b, a                            ;; one that actually moves cards
+    call gc_draw_cards                 ;; (clamped to COMBAT_HAND_MAX itself)
+    xor a
+    ld (sys_bytecode_pending_draw), a
+gcps_no_draw:
+
+    ;; redraw first — the played card visually leaves the hand — THEN check
+    ;; for victory/defeat, so the VICTORY/DEFEATED overlay (if any) lands on
+    ;; top of the already-updated hand instead of the fight seeming to end
+    ;; mid-animation with the just-played card still sitting there
+    ;; (user-reported: "queda raro")
     call gc_erase_hand_area
     call game_combat_render_hand
     call game_combat_draw_desc
     call game_combat_draw_piles
-    jp game_combat_draw_hud
+    call game_combat_draw_target_arrow    ;; re-evaluates against the NEW
+                                           ;; selected card — hides if it's
+                                           ;; not a single-target attack
+    call gc_erase_dead_enemies
+    call game_combat_draw_hud
+
+    call gc_check_end
+    ld a, (combat_over)
+    or a
+    ret nz                            ;; already won/lost
+
+    ld a, (pc_state+pc_energy)
+    or a
+    ret nz                            ;; energy left: wait for the player
+    jp game_combat_end_turn           ;; out of energy — auto-advance,
+                                       ;; per user direction, no need to
+                                       ;; press Enter with nothing left to play
 
 ;;-----------------------------------------------------------------
 ;; gc_run_enemy_turn (internal)
-;;   Runs ec_state's current pattern step against pc_state, then advances
-;;   ec_state's turn_index, wrapping at that enemy's pattern length.
+;;   Runs each alive enemy's current pattern step against pc_state ONE AT A
+;;   TIME (not both at once): after slot 0 acts, redraws the HUD so the
+;;   result is visible, then waits ~1s (GC_ENEMY_TURN_DELAY vsyncs) before
+;;   slot 1 acts — matters for two-enemy encounters so the player can see
+;;   who did what. Stops early (no slot 1, no delay) if the player already
+;;   died from slot 0's hit. Advances/wraps each acting enemy's turn_index.
 ;;   Modified: AF, BC, DE, HL, IX, IY
+GC_ENEMY_TURN_DELAY = 50   ;; vsyncs (~1s PAL) between each enemy's action
 gc_run_enemy_turn:
-    ld a, (ec_state+ec_enemy_id)
+    ld a, (ec_state+ec_life)
+    or a
+    jr z, gret_skip0
+
+    ld ix, #ec_state
+    call gc_run_one_enemy_turn
+    call gc_erase_intention_slot0     ;; already acted: clear its icon, the
+                                       ;; new upcoming move (next turn's) is
+                                       ;; only shown again once the player's
+                                       ;; next turn starts (game_combat_end_
+                                       ;; turn's post-draw redraws all)
+    call game_combat_draw_hud         ;; show slot 0's action before pausing
+
+    ld a, (pc_state+pc_life)
+    or a
+    ret z                              ;; player just died: stop, no slot 1
+
+    ld a, (combat_enemy_count)
+    cp #2
+    ret c                              ;; only slot 0 exists, nothing to pace
+
+    ld b, #GC_ENEMY_TURN_DELAY
+    call gc_wait_pumped                ;; pumps gc_hit_anim_tick — see its
+                                        ;; own comment for why plain
+                                        ;; sys_util_delay isn't safe here
+    jr gret_slot1
+
+gret_skip0:
+    ld a, (combat_enemy_count)
+    cp #2
+    ret c                              ;; only slot 0 exists
+
+gret_slot1:
+    ld a, (ec_state+sizeof_ec+ec_life)
+    or a
+    ret z                              ;; slot 1 already dead
+    ld ix, #(ec_state+sizeof_ec)
+    call gc_run_one_enemy_turn
+    ld c, #ENEMY_PAIR_X1
+    call gc_erase_intention_icon      ;; already acted: clear its icon
+    jp game_combat_draw_hud            ;; show slot 1's action too
+
+;;-----------------------------------------------------------------
+;; gc_erase_intention_slot0 / gc_erase_intention_icon (internal)
+;;   Blanks the intention icon+number badge for one enemy — used right
+;;   after that enemy's own turn resolves (its "upcoming move" just
+;;   happened, showing it any longer is stale/misleading) and when a slot
+;;   dies (gc_erase_enemy_slot_visuals). _slot0 picks the right X for
+;;   single-enemy (ENEMY_X) vs pair (ENEMY_PAIR_X0) layouts; slot 1 only
+;;   exists in pair mode so callers pass ENEMY_PAIR_X1 directly.
+;;   Modified: AF, BC, DE, HL
+gc_erase_intention_slot0:
+    ld a, (combat_enemy_count)
+    cp #2
+    ld c, #ENEMY_X
+    jr nz, geis0_go
+    ld c, #ENEMY_PAIR_X0
+geis0_go:
+gc_erase_intention_icon:              ;; input: C = this slot's X
+    ld b, #COMBAT_INTENT_Y
+    ld d, #10
+    ld e, #16
+    jp gc_erase_row
+
+;;-----------------------------------------------------------------
+;; gc_run_one_enemy_turn (internal)
+;;   Runs the CURRENT pattern step of the enemy at IX against pc_state, then
+;;   advances/wraps IX's own turn_index. Input: IX = this enemy's ec_state
+;;   slot base. Modified: AF, BC, DE, HL, IX, IY
+gc_run_one_enemy_turn:
+    call gc_decay_status               ;; Debilidad/Vulnerable tick down by 1
+                                        ;; at the START of the owner's own
+                                        ;; turn (DESIGN.md) — was never
+                                        ;; decaying at all (user-reported bug)
+    call gc_poison_damage               ;; Poison damage, at the START of
+                                        ;; this enemy's own turn — may kill
+                                        ;; it before it gets to act (its stack
+                                        ;; only shrinks at the END of this
+                                        ;; same turn, see gc_poison_decay below)
+    ld a, cbt_life(ix)
+    or a
+    jr nz, grot_alive
+    call gc_erase_dead_enemies         ;; poison finished it off — never
+    ret                                 ;; reaches its own attack step;
+                                         ;; game_combat_end_turn's later
+                                         ;; gc_check_end call (after the whole
+                                         ;; enemy turn resolves) declares
+                                         ;; victory the normal way
+grot_alive:
+    ld a, ec_enemy_id(ix)
     add a, a                          ;; *2, word table
     ld hl, #gc_enemy_pattern_table
     ld e, a
@@ -1196,7 +2628,7 @@ gc_run_enemy_turn:
     inc hl
     ld d, (hl)                        ;; de = this enemy's pattern array
 
-    ld a, (ec_state+ec_turn_index)
+    ld a, ec_turn_index(ix)
     add a, a                          ;; *2, word entries
     ld l, a
     ld h, #0
@@ -1205,23 +2637,59 @@ gc_run_enemy_turn:
     inc hl
     ld d, (hl)
     ex de, hl                         ;; hl = bytecode for this step
-    ld ix, #ec_state
-    ld iy, #pc_state
-    call sys_bytecode_run
+    ld a, (hl)                        ;; peek: only OP_DAMAGE steps get a
+    cp #OP_DAMAGE                     ;; hit flash + floating number, not
+    jr nz, gret1_not_atk               ;; the OP_BLOCK/OP_APPLY_STATUS ones
+    ld a, #1
+    jr gret1_flag_set
+gret1_not_atk:
+    xor a
+gret1_flag_set:
+    ld (gc_hit_is_atk), a
 
-    ld a, (ec_state+ec_enemy_id)
+    xor a                              ;; OP_STEAL_GOLD peek — sys_bytecode_
+    ld (gc_steal_amount), a            ;; run itself treats this op as an
+    ld a, (hl)                         ;; inert no-op (sys/ can't touch game/
+    cp #OP_STEAL_GOLD                  ;; run.s's run_gold), so the actual
+    jr nz, gret1_no_steal               ;; gold loss is applied here, after
+    inc hl                              ;; running the step, from the SAME
+    ld a, (hl)                          ;; value byte the interpreter skips
+    dec hl                              ;; (leave HL pointing at the opcode,
+    ld (gc_steal_amount), a             ;; unmoved, for sys_bytecode_run below)
+gret1_no_steal:
+
+    ld iy, #pc_state
+    call sys_bytecode_run             ;; ix (self) unchanged, already set by caller
+
+    ld a, (gc_hit_is_atk)
+    or a
+    jr z, gret1_no_flash
+    ld b, #PLAYER_Y
+    ld c, #PLAYER_X
+    ld a, (sys_bytecode_last_damage)
+    call gc_hit_anim_start             ;; no-op internally if damage is 0
+gret1_no_flash:
+
+    ld a, (gc_steal_amount)
+    or a
+    call nz, gc_apply_steal_gold
+
+    call gc_poison_decay               ;; end of this enemy's own turn:
+                                        ;; poison stack shrinks by 1
+
+    ld a, ec_enemy_id(ix)
     ld hl, #gc_enemy_pattern_len
     ld e, a
     ld d, #0
     add hl, de
     ld b, (hl)                        ;; b = pattern length for this enemy
-    ld a, (ec_state+ec_turn_index)
+    ld a, ec_turn_index(ix)
     inc a
     cp b
-    jr c, gret_store
+    jr c, gret1_store
     xor a
-gret_store:
-    ld (ec_state+ec_turn_index), a
+gret1_store:
+    ld ec_turn_index(ix), a
     ret
 
 ;;-----------------------------------------------------------------
@@ -1231,7 +2699,253 @@ gret_store:
 ;;  See combat.h.s.
 ;;
 game_combat_draw_intention::
-    ld a, (ec_state+ec_enemy_id)
+    ld a, (combat_enemy_count)
+    cp #2
+    jr z, gdi_pair
+
+    ld ix, #ec_state
+    ld a, #ENEMY_X
+    ld c, a
+    jp gc_draw_one_intention
+
+gdi_pair:
+    ld a, (ec_state+ec_life)
+    or a
+    jr z, gdi_pair_slot1        ;; slot 0 dead, skip its intention
+    ld ix, #ec_state
+    ld a, #ENEMY_PAIR_X0
+    ld c, a
+    call gc_draw_one_intention
+gdi_pair_slot1:
+    ld a, (ec_state+sizeof_ec+ec_life)
+    or a
+    ret z                       ;; slot 1 dead, skip its intention
+    ld ix, #(ec_state+sizeof_ec)
+    ld a, #ENEMY_PAIR_X1
+    ld c, a
+    jp gc_draw_one_intention
+
+;;-----------------------------------------------------------------
+;; gc_status_type_to_icon (internal)
+;;   Input: A = STATUS_* id (sys/bytecode.h.s). Output: A = matching ICON_*
+;;   (config.h.s), for OP_APPLY_STATUS intentions (e.g. elite's "weak 3").
+;;   Modified: AF
+;;-----------------------------------------------------------------
+;; gc_decay_status (internal)
+;;   Debilidad/Vulnerable tick down by 1 (floor 0) at the start of the
+;;   owner's own turn — Fuerza/Destreza are permanent for the whole combat
+;;   (DESIGN.md) and never decay; Veneno isn't applied by any card/enemy
+;;   yet, left alone for now. Input: IX = entity (pc_state or an ec_state
+;;   slot). Modified: AF
+gc_decay_status:
+    ld a, cbt_status_weak(ix)
+    or a
+    jr z, gds_vuln
+    dec a
+    ld cbt_status_weak(ix), a
+gds_vuln:
+    ld a, cbt_status_vuln(ix)
+    or a
+    ret z
+    dec a
+    ld cbt_status_vuln(ix), a
+    ret
+
+;;-----------------------------------------------------------------
+;; gc_poison_damage / gc_poison_decay (internal)
+;;   Poison damage-over-time, split per user direction: damage lands at the
+;;   START of the owner's own turn, the stack only shrinks at the END of
+;;   that same turn (two separate moments, not both at once) — matches
+;;   DESIGN.md/StS-style Poison. Was entirely unimplemented before this —
+;;   OP_APPLY_STATUS(_ALL) only ever incremented the counter; nothing ever
+;;   consumed it (user-reported: "el veneno no disminuye la vida... ni se
+;;   reduce su número").
+;;   Input: IX = entity (pc_state or an ec_state slot)
+;;   Modified: AF (gc_poison_damage also: B)
+gc_poison_damage:
+    ld a, cbt_status_poison(ix)
+    or a
+    ret z
+    ld b, a                        ;; b = poison damage to deal
+    ld a, cbt_life(ix)
+    cp b
+    jr nc, gpd_ok
+    xor a
+    ld cbt_life(ix), a
+    ret
+gpd_ok:
+    sub b
+    ld cbt_life(ix), a
+    ret
+
+gc_poison_decay:
+    ld a, cbt_status_poison(ix)
+    or a
+    ret z
+    dec a
+    ld cbt_status_poison(ix), a
+    ret
+
+gc_status_type_to_icon:
+    cp #STATUS_POISON
+    jr nz, gsti_1
+    ld a, #ICON_POISON
+    ret
+gsti_1:
+    cp #STATUS_WEAK
+    jr nz, gsti_2
+    ld a, #ICON_WEAK
+    ret
+gsti_2:
+    cp #STATUS_VULN
+    jr nz, gsti_3
+    ld a, #ICON_VULNERABLE
+    ret
+gsti_3:
+    cp #STATUS_STR
+    jr nz, gsti_4
+    ld a, #ICON_FORCE
+    ret
+gsti_4:
+    ld a, #ICON_DEXTERITY     ;; only remaining type, STATUS_DEX
+    ret
+
+;;-----------------------------------------------------------------
+;; gc_compute_effective_atk / gc_compute_effective_blk (internal)
+;;   Input: IX = source (buffs/debuffs come from the ATTACKER's own status —
+;;   Fuerza/Debilidad for damage, Destreza for block, per DESIGN.md), A =
+;;   base value. Output: A = effective value, gc_eff_color = pen 9 (green,
+;;   FW_GREEN) if increased, pen 4 (bright red, FW_BRIGHT_RED) if decreased, pen 15
+;;   (white) if unchanged. Mirrors sys/bytecode.s's sbc_apply_damage
+;;   Fuerza/Debilidad math (vuln is target-side, deliberately not folded in
+;;   here — this is "what will MY attack/block be", not "how will the
+;;   target's own modifiers change what they receive").
+;;   Modified: AF, BC
+gc_compute_effective_atk:
+    ld (gc_eff_base), a
+    add a, cbt_status_str(ix)
+    ld b, a                        ;; b = after Fuerza
+    ld a, cbt_status_weak(ix)
+    or a
+    jr z, gcea_w_done
+    ld a, b
+    srl a
+    srl a                          ;; a = total/4
+    ld c, a
+    ld a, b
+    sub c
+    ld b, a                        ;; total -= total/4 (Debilidad)
+gcea_w_done:
+    ld a, (gc_eff_base)
+    jr gc_eff_color_from_compare
+
+;;-----------------------------------------------------------------
+;; gc_compute_incoming_atk (internal)
+;;   Like gc_compute_effective_atk, but also folds in the TARGET's
+;;   Vulnerable (+daño recibido, DESIGN.md) — same full formula as
+;;   sys/bytecode.s's sbc_apply_damage (Fuerza/Debilidad from IX, Vulnerable
+;;   from IY). Used by the card description, which — unlike the enemy
+;;   intention — usually has a concrete resolved target to show the real
+;;   incoming number for (e.g. "2 Vulnerable on the enemy" should turn a
+;;   card's damage green even with no Fuerza/Debilidad involved).
+;;   Input: IX = attacker, IY = target, A = base value.
+;;   Modified: AF, BC
+;;-----------------------------------------------------------------
+;; gc_resolve_current_target (internal)
+;;   IY = the enemy slot a single-target attack would hit RIGHT NOW — same
+;;   resolution as game_combat_play_selected's gcps_target_ok/gcps_target_
+;;   alive (combat_target_sel in two-enemy fights, falling back to whichever
+;;   slot is actually alive). Preserves A/B/C/D/E — only clobbers IY and F.
+;;   Input: none. Output: IY. Modified: F, IY
+gc_resolve_current_target:
+    push af
+    ld iy, #ec_state
+    ld a, (combat_enemy_count)
+    cp #2
+    jr nz, grct_ok
+    ld a, (combat_target_sel)
+    or a
+    jr z, grct_ok
+    ld iy, #(ec_state+sizeof_ec)
+grct_ok:
+    ld a, ec_life(iy)
+    or a
+    jr nz, grct_alive
+    ld iy, #ec_state
+    ld a, ec_life(iy)
+    or a
+    jr nz, grct_alive
+    ld iy, #(ec_state+sizeof_ec)
+grct_alive:
+    pop af
+    ret
+
+gc_compute_incoming_atk:
+    ld (gc_eff_base), a
+    add a, cbt_status_str(ix)
+    ld b, a
+    ld a, cbt_status_weak(ix)
+    or a
+    jr z, gcia_w_done
+    ld a, b
+    srl a
+    srl a
+    ld c, a
+    ld a, b
+    sub c
+    ld b, a
+gcia_w_done:
+    ld a, cbt_status_vuln(iy)
+    or a
+    jr z, gcia_v_done
+    ld a, b
+    srl a
+    ld c, a
+    ld a, b
+    add a, c
+    ld b, a
+gcia_v_done:
+    ld a, (gc_eff_base)
+    jp gc_eff_color_from_compare
+
+gc_compute_effective_blk:
+    ld (gc_eff_base), a
+    ld b, a
+    ld a, cbt_status_dex(ix)
+    add a, b
+    ld b, a                        ;; b = effective (Destreza only)
+    ld a, (gc_eff_base)
+    ;; fall through
+
+;; Shared tail: A = base, B = effective. Sets gc_eff_color, returns A = B.
+gc_eff_color_from_compare:
+    cp b
+    jr z, gecfc_same
+    jr c, gecfc_up                 ;; base < effective: increased
+    ld a, #4                       ;; base > effective: decreased — bright
+                                    ;; red (FW_BRIGHT_RED), matches the hit-
+                                    ;; animation's own red convention — plain
+                                    ;; pen 3 (Red) looked washed-out/pink
+    jr gecfc_set
+gecfc_up:
+    ld a, #9                       ;; green
+    jr gecfc_set
+gecfc_same:
+    ld a, #15                      ;; white — unchanged
+gecfc_set:
+    ld (gc_eff_color), a
+    ld a, b
+    ret
+
+;;-----------------------------------------------------------------
+;; gc_draw_one_intention (internal)
+;;   Shows the upcoming pattern step for the enemy at IX. Input: IX = that
+;;   enemy's ec_state slot base, C = x (bytes). Modified: AF, BC, DE, HL
+gc_draw_one_intention:
+    ld a, c
+    ld (gc_intent_x), a
+
+    ld a, ec_enemy_id(ix)
     add a, a
     ld hl, #gc_enemy_pattern_table
     ld e, a
@@ -1241,7 +2955,7 @@ game_combat_draw_intention::
     inc hl
     ld d, (hl)                        ;; de = this enemy's pattern array
 
-    ld a, (ec_state+ec_turn_index)
+    ld a, ec_turn_index(ix)
     add a, a
     ld l, a
     ld h, #0
@@ -1253,57 +2967,121 @@ game_combat_draw_intention::
 
     ld a, (hl)                        ;; opcode
     inc hl
-    ld b, (hl)                        ;; operand value (OP_DAMAGE/OP_BLOCK both op,val,END)
     cp #OP_DAMAGE
-    jr z, gdi_atk
+    jr z, gdoi_atk
     cp #OP_BLOCK
-    jr z, gdi_blk
+    jr z, gdoi_blk
+    cp #OP_APPLY_STATUS
+    jr z, gdoi_status
+    cp #OP_STEAL_GOLD
+    jr z, gdoi_gold
     ret                                ;; other opcodes not shown yet (patterns don't use them)
-gdi_atk:
-    ld a, b
-    ld (gc_intent_val), a
+gdoi_gold:
+    ld a, (hl)                        ;; OP_STEAL_GOLD: op,val,END — plain
+    ld (gc_intent_val), a             ;; value, no Fuerza/Debilidad-style
+    ld a, #15                         ;; effective-value math applies to gold
+    ld (gc_eff_color), a              ;; (white, like a status stack count)
+    ld a, #ICON_GOLD
+    jr gdoi_build
+gdoi_atk:
+    ld a, (hl)                        ;; OP_DAMAGE/OP_BLOCK: op,val,END — value
+    call gc_compute_effective_atk     ;; right after the opcode; ix = this
+    ld (gc_intent_val), a             ;; enemy, still valid from the caller
     ld a, #ICON_ATTACK
-    jr gdi_build
-gdi_blk:
-    ld a, b
+    jr gdoi_build
+gdoi_blk:
+    ld a, (hl)
+    call gc_compute_effective_blk
     ld (gc_intent_val), a
     ld a, #ICON_SHIELD
-gdi_build:
+    jr gdoi_build
+gdoi_status:
+    ld a, (hl)                        ;; OP_APPLY_STATUS: op,type,val,END —
+    ld (gc_intent_status_type), a     ;; type byte first, then value
+    inc hl
+    ld a, (hl)
+    ld (gc_intent_val), a
+    ld a, #15                         ;; status stack count: always white,
+    ld (gc_eff_color), a              ;; no base value to compare against
+    ld a, (gc_intent_status_type)
+    call gc_status_type_to_icon
+gdoi_build:
     ld (gc_stat_icon), a
 
     ld b, #COMBAT_INTENT_Y
-    ld c, #ENEMY_X
+    ld a, (gc_intent_x)
+    ld c, a
     ld d, #10
-    ld e, #20
+    ld e, #16                          ;; was 20 — with ENEMY_PAIR_X1=64 that
+                                        ;; reached x=84, past the 80-byte
+                                        ;; screen edge (corrupting the next
+                                        ;; scanline group); 16 stays in bounds
     call gc_erase_row
 
     ld b, #COMBAT_INTENT_Y
-    ld c, #ENEMY_X
+    ld a, (gc_intent_x)
+    ld c, a
     ld de, #0xC000
     call cpct_getScreenPtr_asm
     ex de, hl
     ld hl, #_s_small_icons_00
     ld a, (gc_stat_icon)
     ld bc, #(S_SMALL_ICONS_WIDTH*S_SMALL_ICONS_HEIGHT)
-gdi_icon_loop:
+gdoi_icon_loop:
     or a
-    jr z, gdi_icon_done
+    jr z, gdoi_icon_done
     add hl, bc
     dec a
-    jr gdi_icon_loop
-gdi_icon_done:
+    jr gdoi_icon_loop
+gdoi_icon_done:
     ld c, #S_SMALL_ICONS_WIDTH
     ld b, #S_SMALL_ICONS_HEIGHT
     call cpct_drawSprite_asm
 
-    ld b, #COMBAT_INTENT_Y
-    ld c, #(ENEMY_X+S_SMALL_ICONS_WIDTH)
-    ld de, #0xC000
-    call cpct_getScreenPtr_asm
-    ex de, hl
-    ld a, (gc_intent_val)             ;; TEMP: single digit only -- every
-    ld b, #15                         ;; current enemy pattern value is <10
-    call sys_text_draw_small_char_number
+    ld a, (gc_intent_x)
+    add a, #S_SMALL_ICONS_WIDTH
+    ld (gc_stat_x), a
+    ld a, #(COMBAT_INTENT_Y+1)         ;; 1px lower than the icon — lined up
+    ld (gc_stat_num_y), a              ;; flush with it looked off (user-reported)
+
+    ;; decompose gc_intent_val into tens/units — some patterns (elite/boss)
+    ;; hit >=10, sys_text_draw_small_char_number only draws a single digit
+    ;; (0-9), so a bare call there silently drew garbage/nothing for those
+    ld a, (gc_intent_val)
+    ld (gc_stat_units), a
+    xor a
+    ld (gc_stat_tens), a
+gdoi_tens_loop:
+    ld a, (gc_stat_units)
+    cp #10
+    jr c, gdoi_tens_done
+    sub #10
+    ld (gc_stat_units), a
+    ld a, (gc_stat_tens)
+    inc a
+    ld (gc_stat_tens), a
+    jr gdoi_tens_loop
+gdoi_tens_done:
+    ld a, (gc_stat_tens)
+    or a
+    jr z, gdoi_single_digit
+    ld a, (gc_eff_color)
+    ld b, a
+    ld a, (gc_stat_tens)
+    call gc_draw_small_digit_at
+    ld a, (gc_stat_x)
+    add a, #S_SMALL_NUMBERS_WIDTH
+    ld (gc_stat_x), a
+    jr gdoi_units_only
+gdoi_single_digit:
+    ld a, (gc_stat_x)                  ;; single digit: shift right by one
+    add a, #S_SMALL_NUMBERS_WIDTH      ;; digit-width to right-align with a
+    ld (gc_stat_x), a                  ;; 2-digit value's units position
+gdoi_units_only:
+    ld a, (gc_eff_color)
+    ld b, a
+    ld a, (gc_stat_units)
+    call gc_draw_small_digit_at
     ret
 
 ;;-----------------------------------------------------------------
@@ -1322,6 +3100,16 @@ game_combat_end_turn::
                                        ;; pressed key's handler, not just the
                                        ;; first match)
 
+    ld ix, #pc_state
+    call gc_poison_decay               ;; end of the player's own turn:
+                                        ;; poison stack shrinks by 1 (the
+                                        ;; damage itself already landed at
+                                        ;; the START of this same turn, see
+                                        ;; gc_poison_damage below)
+
+    ld hl, #gc_turn_s_enemy
+    call gc_show_banner
+
     xor a
     ld (ec_state+ec_block), a         ;; enemy's block resets at the START of
                                        ;; its own turn — must happen BEFORE it
@@ -1329,7 +3117,12 @@ game_combat_end_turn::
                                        ;; block the enemy's own turn just gave
                                        ;; it, e.g. Limo Acido's "Bloquea 6"
                                        ;; step — user-reported bug)
+    ld (ec_state+sizeof_ec+ec_block), a ;; also slot 1 (two-enemy encounters)
+                                         ;; — harmless write if unused
     call gc_run_enemy_turn
+
+    ld hl, #gc_turn_s_end
+    call gc_show_banner
 
     xor a
     ld (pc_state+pc_block), a         ;; player's block resets at the start of
@@ -1337,6 +3130,15 @@ game_combat_end_turn::
                                        ;; against the attack that just landed
     ld a, (pc_state+pc_energy_max)
     ld (pc_state+pc_energy), a
+
+    ld ix, #pc_state
+    call gc_poison_damage              ;; Poison damage, at the START of the
+                                        ;; player's own turn (its stack
+                                        ;; already shrank at the END of this
+                                        ;; SAME turn, see the top of this
+                                        ;; function — gc_poison_decay)
+    call gc_decay_status               ;; Debilidad/Vulnerable tick down by 1
+                                        ;; at the start of the player's own turn
 
     call gc_check_end
     ld a, (combat_over)
@@ -1352,7 +3154,10 @@ game_combat_end_turn::
     call game_combat_draw_desc
     call game_combat_draw_piles
     call game_combat_draw_intention   ;; turn_index just advanced: show the new upcoming move
-    jp game_combat_draw_hud
+    call game_combat_draw_hud
+
+    ld hl, #gc_turn_s_player
+    jp gc_show_banner
 
 ;;-----------------------------------------------------------------
 ;;
@@ -1446,7 +3251,11 @@ game_combat_draw_piles::
     call cpct_getScreenPtr_asm
     ex de, hl
     ld hl, #gc_hud_buf
-    ld c, #0
+    ld c, #2                          ;; colour index 2 = orange (sys/text.s's
+                                       ;; _swapColors — unverified for this
+                                       ;; project's palette like the other
+                                       ;; non-white rows there, watch for it
+                                       ;; rendering wrong in the emulator)
     call sys_text_draw_string
     ret
 

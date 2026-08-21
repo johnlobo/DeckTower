@@ -197,6 +197,49 @@ BCD_cp_direct:
 
 ;;-----------------------------------------------------------------
 ;;
+;; sys_util_seed_random
+;;
+;;  Seeds the engine's Marsaglia XOR-shift PRNG (cpct_getRandom_mxor_u8_asm,
+;;  what sys_util_get_random_number below is built on) with real per-boot
+;;  entropy. Without this, cpct_mxor32_seed starts at its fixed link-time
+;;  default and never changes unless seeded — any run that calls random the
+;;  same number of times in the same order before a given point (e.g. map
+;;  generation always makes the same calls at boot, then the first combat
+;;  reached via the same path) reproduces the EXACT same "random" sequence
+;;  every single boot (real bug hit in testing: the first reward always
+;;  offered the same 3 cards). Mixes the Z80 R register (increments on every
+;;  instruction fetch, including during interrupt service — its value at any
+;;  sampled point drifts with real interrupt-timing jitter, not fully
+;;  reproducible run to run) with nInterrupt (sys/system.s). Not
+;;  cryptographic, just enough to stop the game replaying identically.
+;;  Call once, as early as possible in game_app_init, before anything else
+;;  calls sys_util_get_random_number.
+;;  Input:
+;;  Output:
+;;  Modified: AF, BC, DE, HL
+;;
+sys_util_seed_random::
+  ld a, r
+  ld d, a
+  ld a, (nInterrupt)
+  ld e, a
+  ld a, r
+  xor #0x5A
+  ld h, a
+  ld a, (nInterrupt)
+  cpl
+  ld l, a
+  ld a, d
+  or e
+  or h
+  or l
+  jr nz, susr_ok            ;; seed must never be all-zero (cpct_setSeed_
+  ld l, #1                  ;; mxor's own documented restriction)
+susr_ok:
+  jp cpct_setSeed_mxor_asm
+
+;;-----------------------------------------------------------------
+;;
 ;; sys_util_get_random_number
 ;;
 ;;  Returns a random number between 0 and <end>
