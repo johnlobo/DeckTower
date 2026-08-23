@@ -40,6 +40,7 @@ reward_s_skip:  .asciz "SKIP"
 reward_s_skip_desc: .asciz "TAKE NO CARD THIS TIME"
 reward_buf: .ds 20
 reward_cost_digit: .db 0
+grd_cost_upgraded: .db 0           ;; non-zero if the card being drawn carries CARD_UPGRADED_BIT
 grd_card_id: .db 0
 grd_card_x:  .db 0
 grs_idx:       .db 0
@@ -218,8 +219,15 @@ grd_draw_card:
     call gc_draw_card                  ;; combat.s — single draw path for card
                                         ;; art, handles the upgrade overlay too
 
-    ;; cost badge, top-left corner — same small-digit yellow convention as
-    ;; the hand's own cards (combat.s's gc_draw_hand_card_y)
+    ;; cost badge, top-left corner — Bright Cyan (pen 12) for normal cards,
+    ;; Bright Yellow (pen 8) for upgraded ones, matching combat.s's
+    ;; gc_draw_hand_card_y (pen 5/Orange used to match the card corner's
+    ;; own background exactly, making the digit invisible — real bug,
+    ;; found via a reward-screen screenshot showing the corner patch with
+    ;; no visible number).
+    ld a, (grd_card_id)
+    and #CARD_UPGRADED_BIT
+    ld (grd_cost_upgraded), a
     ld a, (grd_card_id)
     and #CARD_ID_MASK                  ;; strip CARD_UPGRADED_BIT before indexing
     ld hl, #gc_card_cost
@@ -233,9 +241,14 @@ grd_draw_card:
     ld b, #(REWARD_CARD_Y+2)
     ld de, #0xC000
     call cpct_getScreenPtr_asm
-    ex de, hl
+    ex de, hl                       ;; DE = dst -- do not clobber D/E below
+    ld b, #15                       ;; pen 15 = Bright White (PALETTE0)
+    ld a, (grd_cost_upgraded)
+    or a
+    jr z, grd_cost_color_set
+    ld b, #8                        ;; upgraded cards: Bright Yellow (pen 8)
+grd_cost_color_set:
     ld a, (reward_cost_digit)
-    ld b, #5                        ;; pen 5 = Orange (PALETTE0)
     jp sys_text_draw_small_char_number
 
 ;;-----------------------------------------------------------------

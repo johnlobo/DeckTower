@@ -651,7 +651,7 @@ gc_draw_hand_card_y:
                                      ;; as a real bug: stashing the digit in
                                      ;; D here silently corrupted the dst
                                      ;; address, so nothing drew)
-    ld b, #12                      ;; pen 12 = Bright Cyan (PALETTE0)
+    ld b, #15                      ;; pen 15 = Bright White (PALETTE0)
     ld a, (gc_cost_upgraded)
     or a
     jr z, gc_cost_color_set
