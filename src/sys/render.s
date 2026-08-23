@@ -60,6 +60,42 @@ sys_render_clear_front_buffer::
 
 ;;-----------------------------------------------------------------
 ;;
+;; sys_render_pen_solid_byte
+;;
+;;  Drop-in replacement for cpct_px2byteM0_asm when both sub-pixels are
+;;  the SAME pen (the only way this project ever calls it: solid box
+;;  fills). cpct_px2byteM0_asm has a real, confirmed engine bug: its
+;;  internal add_de_a macro does "sub a" to zero A while (per its own
+;;  comment) "preserving the Carry flag" -- but SUB A on a real Z80
+;;  always computes A-A, which unconditionally CLEARS carry (A-A can
+;;  never borrow). So any carry from the preceding 8-bit table-index add
+;;  is silently dropped before the high-byte ADC, corrupting the lookup
+;;  address whenever cpct_dc_mode0_ct (the engine's fixed, not-256-byte-
+;;  aligned pen-conversion table) plus the pen value overflows a byte --
+;;  which happens for specific pen values depending on wherever the
+;;  linker happens to place that table. Confirmed by hand-decoding
+;;  corrupted output bytes for several pens (2026-08-23) after ruling out
+;;  every part of this project's OWN drawing/masking code via exhaustive
+;;  simulation. cpct_pens2pixelPatternPairM0_asm's lookup instead uses a
+;;  real 16-bit ADD HL,BC (no such bug) -- reuse it here with OldPen=
+;;  NewPen=the same pen, which naturally produces "both sub-pixels this
+;;  pen". Do NOT reintroduce a direct cpct_px2byteM0_asm call for a
+;;  solid-fill byte anywhere in this project; go through this instead.
+;;  Input:  H = L = pen (0-15) -- same calling shape as cpct_px2byteM0_asm
+;;          had, so callers only need their `call` target changed
+;;  Output: L = pattern byte (both sub-pixels = pen)
+;;  Modified: AF, BC, DE, HL
+;;
+sys_render_pen_solid_byte::
+    ld a, l
+    ld d, a
+    ld e, a
+    call cpct_pens2pixelPatternPairM0_asm
+    ld l, e
+    ret
+
+;;-----------------------------------------------------------------
+;;
 ;; sys_render_draw_box
 ;;
 ;;  Draws a box outline (border only, one pixel-row thick top/bottom, one

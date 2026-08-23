@@ -39,10 +39,6 @@ reward_s_hint:  .asciz "SPACE: CONFIRM"
 reward_s_skip:  .asciz "SKIP"
 reward_s_skip_desc: .asciz "TAKE NO CARD THIS TIME"
 reward_buf: .ds 20
-reward_desc_ptr: .dw 0
-grdd_name_buf:  .ds 20
-grdd_rest_ptr:   .dw 0
-grdd_name_len:    .db 0
 reward_cost_digit: .db 0
 grd_card_id: .db 0
 grd_card_x:  .db 0
@@ -297,90 +293,31 @@ game_reward_draw_desc::
                                      ;; cpct_drawSolidBox_asm's own width
                                      ;; cap is 64, see combat.s's gotcha)
 
+    ;; SKIP has no card id to look up — draw its text plain white and stop
     ld a, (reward_sel)
     cp #3
     jr nz, grdd_card
+    ld b, #REWARD_DESC_Y
+    ld c, #2
+    ld de, #0xC000
+    call cpct_getScreenPtr_asm
+    ex de, hl
     ld hl, #reward_s_skip_desc
-    ld (reward_desc_ptr), hl
-    jr grdd_have_ptr
+    ld c, #0
+    jp sys_text_draw_string
+
+    ;; real card: shared split-description draw (game/cards_data.s's
+    ;; gc_draw_card_desc — also used by combat.s's hand selection, and
+    ;; meant for the future market screen)
 grdd_card:
     ld hl, #reward_card_ids
     ld e, a
     ld d, #0
     add hl, de
-    ld a, (hl)                      ;; a = card id
-    and #CARD_ID_MASK                ;; strip CARD_UPGRADED_BIT before indexing
-    add a, a                        ;; *2, word table
-    ld hl, #gc_card_desc
-    ld e, a
-    ld d, #0
-    add hl, de
-    ld a, (hl)
-    ld (reward_desc_ptr), a
-    inc hl
-    ld a, (hl)
-    ld (reward_desc_ptr+1), a
-grdd_have_ptr:
-
-    ;; SKIP has no card name to colour — draw its text plain white and stop
-    ld a, (reward_sel)
-    cp #3
-    jr nz, grdd_split
+    ld a, (hl)                      ;; raw card id (may carry CARD_UPGRADED_BIT)
     ld b, #REWARD_DESC_Y
     ld c, #2
-    ld de, #0xC000
-    call cpct_getScreenPtr_asm
-    ex de, hl
-    ld hl, (reward_desc_ptr)
-    ld c, #0
-    jp sys_text_draw_string
-
-    ;; Split at the colon: name (+colon) in Sky Blue, effect text after it
-    ;; in white — two separate draws from the start (per user direction:
-    ;; not a white pass then a colour overdraw), matching combat.s's card
-    ;; description.
-grdd_split:
-    ld hl, (reward_desc_ptr)
-    ld de, #grdd_name_buf
-    ld b, #0                        ;; b = name length incl. colon (chars)
-grdd_copy_name:
-    ld a, (hl)
-    ld (de), a
-    inc hl
-    inc de
-    inc b
-    or a
-    jr z, grdd_name_copied          ;; shouldn't happen — every card desc
-                                     ;; has a colon — but don't run off the end
-    cp #58                          ;; ':'
-    jr nz, grdd_copy_name
-    xor a
-    ld (de), a                      ;; NUL-terminate right after the colon
-grdd_name_copied:
-    ld (grdd_rest_ptr), hl
-    ld a, b
-    ld (grdd_name_len), a
-
-    ld b, #REWARD_DESC_Y
-    ld c, #2
-    ld de, #0xC000
-    call cpct_getScreenPtr_asm
-    ex de, hl
-    ld hl, #grdd_name_buf
-    ld c, #9                        ;; colour index 9 = Sky Blue (sys/text.s)
-    call sys_text_draw_string
-
-    ld a, (grdd_name_len)
-    add a, a                        ;; *FONT_WIDTH (2 bytes/char)
-    add a, #2
-    ld c, a
-    ld b, #REWARD_DESC_Y
-    ld de, #0xC000
-    call cpct_getScreenPtr_asm
-    ex de, hl
-    ld hl, (grdd_rest_ptr)
-    ld c, #0
-    jp sys_text_draw_string
+    jp gc_draw_card_desc
 
 ;;-----------------------------------------------------------------
 ;;

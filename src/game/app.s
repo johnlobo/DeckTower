@@ -12,7 +12,7 @@
 
 .area _DATA
 
-_game_version_string: .asciz " DECKTOWER V.146"
+_game_version_string: .asciz " DECKTOWER V.156"
 
 ;; 0 = map screen, 1 = combat screen. Space on the map switches to combat
 ;; (TEMP: always the same placeholder fight — no map->combat wiring per node
@@ -24,12 +24,6 @@ _app_space_locked:: .db 0
 
 gab_s_loaded: .asciz "GAME LOADED"
 gab_s_start:  .asciz "PRESS ANY KEY TO START"
-
-;; The one-time colour-index test strip that used to live here (sys/text.s's
-;; _swapColors) has served its purpose — all 11 colours verified against a
-;; real screenshot, see sys/text.s's own comment for the confirmed mapping.
-;; Removed to reclaim the memory (this boot screen is otherwise just the
-;; RNG-seeding prompt below, see sys_util_seed_random's own comment).
 
 .area _CODE
 
@@ -84,7 +78,7 @@ game_app_update::
    jr z, gau_reward
    cp #3
    jr z, gau_node_placeholder
-   jr gau_combat
+   jp gau_combat
 
 gau_reward:
    call game_reward_update
@@ -103,7 +97,7 @@ gau_map:
    ld hl, #Key_Space
    call cpct_isKeyPressed_asm
    or a
-   jr z, gau_space_unlock
+   jp z, gau_space_unlock
    ld a, (_app_space_locked)
    or a
    jp nz, gau_common            ;; still held from the last press, ignore

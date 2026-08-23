@@ -412,7 +412,7 @@ gmrn_branch_set:
     push bc                        ;; save border x,y across the pattern-byte call
     ld h, #1                       ;; pen 1 (both pixels), solid — verify colour in emulator
     ld l, #1
-    call cpct_px2byteM0_asm        ;; l = solid mode-0 pattern byte (clobbers AF,BC,DE,HL)
+    call sys_render_pen_solid_byte        ;; l = solid mode-0 pattern byte (clobbers AF,BC,DE,HL)
     ld a, l
     ld (gm_pattern_tmp), a
     pop bc                         ;; border x,y restored
@@ -462,7 +462,7 @@ gmrn_done:
 game_map_render_connectors::
     ld h, #1                        ;; pen 1, same as the node border — verify colour in emulator
     ld l, #1
-    call cpct_px2byteM0_asm         ;; l = pattern byte, computed once for the whole pass
+    call sys_render_pen_solid_byte         ;; l = pattern byte, computed once for the whole pass
     ld a, l
     ld (gm_pattern_tmp), a
 
@@ -725,9 +725,10 @@ gmds_branch_set:
     sub #3                           ;; border y = icon y - 3 px (half of the +6 height pad)
     ld b, a
     push bc
-    ld h, #6                        ;; pen 6 = firmware colour 24, bright yellow in PALETTE0
-    ld l, #6
-    call cpct_px2byteM0_asm
+    ld h, #8                        ;; pen 8 = firmware colour 24, bright yellow in the current
+    ld l, #8                        ;; PALETTE0 (2026-08-21 repalette moved bright yellow from
+                                     ;; pen 6, now Magenta, to pen 8 -- see cfg/image_conversion.mk)
+    call sys_render_pen_solid_byte
     ld a, l
     ld (gm_pattern_tmp), a
     pop bc

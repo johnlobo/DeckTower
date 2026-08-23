@@ -104,7 +104,7 @@ sms_strlen_done:
     ;; in this codebase, see map.s)
     ld h, #MSG_FILL_PEN
     ld l, #MSG_FILL_PEN
-    call cpct_px2byteM0_asm
+    call sys_render_pen_solid_byte
     ld a, l
     ld (sms_fill_pattern), a
 
@@ -126,7 +126,7 @@ sms_fill_pattern = . + 1
 
     ld h, #MSG_BORDER_PEN
     ld l, #MSG_BORDER_PEN
-    call cpct_px2byteM0_asm
+    call sys_render_pen_solid_byte
     ld a, l
     ld (sms_border_pattern), a
 

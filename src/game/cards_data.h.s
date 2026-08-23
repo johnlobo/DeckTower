@@ -50,3 +50,9 @@ CARD_ID_MASK       = 0x7F
 ;; CARDS_COUNT — verified against the sheet after regenerating cards.h
 ;; (29 frames total, 2026-08-21).
 CARD_OVERLAY_FRAME = CARDS_COUNT
+
+;; gc_draw_card_desc (cards_data.s) — shared "NAME: effect" description
+;; renderer (split-colour by CARD_UPGRADED_BIT), used by game/combat.s
+;; (hand selection) and game/reward.s (post-combat reward), and meant for
+;; the future market screen. See its own header comment in cards_data.s
+;; for the calling convention.

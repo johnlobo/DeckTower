@@ -145,3 +145,120 @@ gc_bc_24: .db OP_LOSE_LIFE, 3, OP_DRAW, 3, OP_END                           ;; O
 gc_bc_25: .db OP_DAMAGE, 30, OP_END                                         ;; Colossal Fist
 gc_bc_26: .db OP_APPLY_STATUS, STATUS_POISON, 10, OP_EXHAUST, OP_END        ;; Epidemic
 gc_bc_27: .db OP_DAMAGE_ALL, 15, OP_EXHAUST, OP_END                         ;; Power Wave
+
+;; Scratch used by gc_draw_card_desc (below) — also read by game/combat.s's
+;; gc_draw_desc_effective (gc_desc_rest_ptr/gc_desc_name_len, to place the
+;; effective-value overlay right after the drawn text) and by callers that
+;; need to know whether the card just drawn was upgraded (gc_desc_upgraded).
+gc_desc_ptr:      .dw 0
+gc_desc_name_buf: .ds 20
+gc_desc_rest_ptr: .dw 0
+gc_desc_name_len: .db 0
+gc_desc_upgraded: .db 0            ;; non-zero if the last-drawn card carries CARD_UPGRADED_BIT
+gcd_x: .db 0
+gcd_y: .db 0
+
+.area _CODE
+
+;;-----------------------------------------------------------------
+;;
+;; gc_draw_card_desc
+;;
+;;  Draws one card's description ("NAME: effect") at a given screen
+;;  position, split at the colon: the name (+colon) in Sky Blue for a
+;;  normal card or Bright Yellow for an upgraded one, the effect text
+;;  after it in white. Shared by game/combat.s (hand selection) and
+;;  game/reward.s (post-combat reward screen) — also meant for the
+;;  future market screen — so the split-and-colour logic and its colour
+;;  choice only exist in one place.
+;;
+;;  Does NOT erase the row first (callers' erase geometry differs per
+;;  screen) and does NOT draw any cost badge (see sys_text_draw_small_
+;;  char_number call sites, separate per screen since hand cards show a
+;;  badge on the card art itself while reward/market may not).
+;;
+;;  Input:  B = y (px), C = x (bytes), A = card id (raw, bit 7 = CARD_
+;;          UPGRADED_BIT)
+;;  Output: gc_desc_rest_ptr/gc_desc_name_len/gc_desc_upgraded set, for a
+;;          caller that wants to overlay something after the text (e.g.
+;;          combat.s's gc_draw_desc_effective)
+;;  Modified: AF, BC, DE, HL
+;;
+gc_draw_card_desc::
+    push af                         ;; save card id (ld (nn),r only works for r=a)
+    ld a, b
+    ld (gcd_y), a
+    ld a, c
+    ld (gcd_x), a
+    pop af
+    push af
+    and #CARD_UPGRADED_BIT
+    ld (gc_desc_upgraded), a
+    pop af
+    and #CARD_ID_MASK                ;; strip CARD_UPGRADED_BIT before indexing
+    add a, a                        ;; *2, word table
+    ld hl, #gc_card_desc
+    ld e, a
+    ld d, #0
+    add hl, de
+    ld a, (hl)
+    ld (gc_desc_ptr), a
+    inc hl
+    ld a, (hl)
+    ld (gc_desc_ptr+1), a
+
+    ;; Split the description at the colon: copies "NAME:" out of the
+    ;; shared gc_card_desc string into scratch, NUL-terminated right after
+    ;; the colon — never touches the read-only description table itself.
+    ld hl, (gc_desc_ptr)
+    ld de, #gc_desc_name_buf
+    ld b, #0                        ;; b = name length incl. colon (chars)
+gcd_copy_name:
+    ld a, (hl)
+    ld (de), a
+    inc hl
+    inc de
+    inc b
+    or a
+    jr z, gcd_name_copied            ;; hit the string's own NUL (shouldn't
+                                     ;; happen — every description has a
+                                     ;; colon — but don't run off the end)
+    cp #58                          ;; ':'
+    jr nz, gcd_copy_name
+    xor a
+    ld (de), a                      ;; NUL-terminate right after the colon
+gcd_name_copied:
+    ld (gc_desc_rest_ptr), hl       ;; hl now points right after the colon
+    ld a, b
+    ld (gc_desc_name_len), a
+
+    ld a, (gcd_y)
+    ld b, a
+    ld a, (gcd_x)
+    ld c, a
+    ld de, #0xC000
+    call cpct_getScreenPtr_asm
+    ex de, hl
+    ld hl, #gc_desc_name_buf
+    ld a, (gc_desc_upgraded)
+    ld c, #10                       ;; colour index 10 = Sky Blue (sys/text.s)
+    or a
+    jr z, gcd_color_set
+    ld c, #8                        ;; upgraded cards: Bright Yellow (index 8)
+gcd_color_set:
+    call sys_text_draw_string
+
+    ld a, (gc_desc_name_len)
+    add a, a                        ;; *FONT_WIDTH (2 bytes/char)
+    ld b, a
+    ld a, (gcd_x)
+    add a, b                        ;; + the row's own x start
+    ld c, a
+    ld a, (gcd_y)
+    ld b, a
+    ld de, #0xC000
+    call cpct_getScreenPtr_asm
+    ex de, hl
+    ld hl, (gc_desc_rest_ptr)
+    ld c, #0                        ;; bright white
+    jp sys_text_draw_string

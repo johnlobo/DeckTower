@@ -222,19 +222,27 @@ _std_continue:
 ;; re-encodes — see the git history for the derivation script if new rows
 ;; are ever needed again. Row order = colour index (0-10) passed to
 ;; sys_text_draw_string's C parameter; target pen numbers are DeckTower's
-;; own PALETTE0 slots (0-indexed), not firmware colour codes.
+;; own PALETTE0 slots (0-indexed), not firmware colour codes -- so a row's
+;; VISIBLE colour tracks whatever firmware colour PALETTE0 currently
+;; assigns to that pen slot, and goes stale the moment PALETTE0 changes
+;; (as it did 2026-08-21, matching a reference image's JASC-PAL swatch —
+;; see g_palette0.c). Names below are re-verified for the CURRENT palette;
+;; if PALETTE0 changes again, re-check every row's name here too, don't
+;; assume the encoding still means what the label says.
 _swapColors:
-    .db 0x55, 0xee, 0xdd, 0xff, 0xaa   ;; 0: White        (pen15, firmware26 Bright White)
-    .db 0x14, 0x6c, 0x9c, 0x3c, 0x28   ;; 1: Yellow       (pen6,  firmware24 Bright Yellow)
-    .db 0x50, 0xe4, 0xd8, 0xF0, 0xA0   ;; 2: Orange       (pen5,  firmware15 Orange)
-    .db 0x04, 0x4c, 0x8c, 0x0c, 0x08   ;; 3: Blue         (pen2,  firmware2  Bright Blue)
-    .db 0x10, 0x64, 0x98, 0x30, 0x20   ;; 4: Red          (pen4,  firmware6  Bright Red)
-    .db 0x45, 0xce, 0xcd, 0xcf, 0x8a   ;; 5: Mauve        (pen11, firmware14 Pastel Blue)
-    .db 0x41, 0xc6, 0xc9, 0xc3, 0x82   ;; 6: Green        (pen9,  firmware9  Green)
-    .db 0x05, 0x4e, 0x8d, 0x0f, 0x0a   ;; 7: Cyan         (pen10, firmware10 Cyan)
-    .db 0x01, 0x46, 0x89, 0x03, 0x02   ;; 8: Pink         (pen8,  firmware16 Pink)
-    .db 0x11, 0x66, 0x99, 0x33, 0x22   ;; 9: Sky Blue     (pen12, firmware11 Sky Blue)
-    .db 0x51, 0xe6, 0xd9, 0xf3, 0xa2   ;; 10: Bright Cyan (pen13, firmware20 Bright Cyan)
+    .db 0x55, 0xee, 0xdd, 0xff, 0xaa   ;; 0: White          (pen15, firmware26 Bright White)
+    .db 0x14, 0x6c, 0x9c, 0x3c, 0x28   ;; 1: Magenta        (pen6,  firmware4  Magenta -- real
+                                       ;;    purple/morado, used for card names)
+    .db 0x50, 0xe4, 0xd8, 0xF0, 0xA0   ;; 2: Orange         (pen5,  firmware15 Orange)
+    .db 0x04, 0x4c, 0x8c, 0x0c, 0x08   ;; 3: Bright Blue    (pen2,  firmware2  Bright Blue)
+    .db 0x10, 0x64, 0x98, 0x30, 0x20   ;; 4: Bright Red     (pen4,  firmware6  Bright Red)
+    .db 0x45, 0xce, 0xcd, 0xcf, 0x8a   ;; 5: Bright Green   (pen11, firmware18 Bright Green)
+    .db 0x41, 0xc6, 0xc9, 0xc3, 0x82   ;; 6: Yellow         (pen9,  firmware12 Yellow -- used
+                                       ;;    for upgraded-card names)
+    .db 0x05, 0x4e, 0x8d, 0x0f, 0x0a   ;; 7: Green          (pen10, firmware9  Green)
+    .db 0x01, 0x46, 0x89, 0x03, 0x02   ;; 8: Bright Yellow  (pen8,  firmware24 Bright Yellow)
+    .db 0x11, 0x66, 0x99, 0x33, 0x22   ;; 9: Bright Cyan    (pen12, firmware20 Bright Cyan)
+    .db 0x51, 0xe6, 0xd9, 0xf3, 0xa2   ;; 10: Sky Blue      (pen13, firmware11 Sky Blue)
 _char_buffer:: .db 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
 
 ;;-----------------------------------------------------------------

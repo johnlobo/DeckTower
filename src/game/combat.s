@@ -56,11 +56,8 @@ gc_draw_card_dst:    .dw 0  ;; ditto for the destination address (DE gets
                              ;; clobbered by cpct_drawSprite_asm too)
 gc_hand_i:   .db 0
 gc_hand_y:    .db 0
-gc_desc_ptr:   .dw 0
-gc_desc_name_buf: .ds 20
-gc_desc_rest_ptr: .dw 0
-gc_desc_name_len: .db 0
 gc_cost_digit:  .db 0
+gc_cost_upgraded: .db 0            ;; non-zero if the drawn card carries CARD_UPGRADED_BIT
 gc_hand_input_locked: .db 0
 
 ;; Card catalog (gc_card_desc/gc_card_cost/gc_card_bytecode/gc_card_desc_
@@ -624,8 +621,13 @@ gc_draw_hand_card_y:
     call gc_draw_card
 
     ;; cost label, top-left corner of the card — DeckHero's small-digit HUD
-    ;; font (sys_text_draw_small_char_number), recoloured to Orange (pen 5 =
-    ;; firmware colour 15 in PALETTE0)
+    ;; font (sys_text_draw_small_char_number). Bright Cyan (pen 12) for
+    ;; normal cards, Bright Yellow (pen 8) for upgraded ones, matching
+    ;; game_combat_draw_desc's name colouring (per user direction).
+    ld a, (gc_card_id)
+    and #CARD_UPGRADED_BIT
+    ld (gc_cost_upgraded), a        ;; stashed across the getScreenPtr call
+                                     ;; below, same reason as gc_desc_upgraded
     ld a, (gc_card_id)
     and #CARD_ID_MASK                ;; strip CARD_UPGRADED_BIT before indexing
     ld hl, #gc_card_cost
@@ -643,9 +645,19 @@ gc_draw_hand_card_y:
     ld b, a
     ld de, #0xC000
     call cpct_getScreenPtr_asm     ;; hl = addr
-    ex de, hl                      ;; de = dst
+    ex de, hl                      ;; de = dst -- DO NOT clobber D/E below,
+                                     ;; sys_text_draw_small_char_number needs
+                                     ;; the video address intact in DE (hit
+                                     ;; as a real bug: stashing the digit in
+                                     ;; D here silently corrupted the dst
+                                     ;; address, so nothing drew)
+    ld b, #12                      ;; pen 12 = Bright Cyan (PALETTE0)
+    ld a, (gc_cost_upgraded)
+    or a
+    jr z, gc_cost_color_set
+    ld b, #8                       ;; upgraded cards: Bright Yellow (pen 8)
+gc_cost_color_set:
     ld a, (gc_cost_digit)
-    ld b, #5                       ;; pen 5 = Orange (PALETTE0)
     call sys_text_draw_small_char_number
     ret
 
@@ -717,74 +729,18 @@ game_combat_draw_desc::
     ld e, #80
     call gc_erase_row
 
-    ;; combat_hand[combat_hand_sel] -> card id -> gc_card_desc[id] -> stash
-    ;; the string pointer in memory (cpct_getScreenPtr_asm below clobbers HL)
+    ;; combat_hand[combat_hand_sel] -> card id -> shared split-description
+    ;; draw (game/cards_data.s's gc_draw_card_desc — also used by reward.s,
+    ;; and meant for the future market screen)
     ld a, (combat_hand_sel)
     ld hl, #combat_hand
     ld e, a
     ld d, #0
     add hl, de
-    ld a, (hl)
-    and #CARD_ID_MASK                ;; strip CARD_UPGRADED_BIT before indexing
-    add a, a                        ;; *2, word table
-    ld hl, #gc_card_desc
-    ld e, a
-    ld d, #0
-    add hl, de
-    ld a, (hl)
-    ld (gc_desc_ptr), a
-    inc hl
-    ld a, (hl)
-    ld (gc_desc_ptr+1), a
-
-    ;; Split the description at the colon: name (+colon) drawn in Sky Blue,
-    ;; the effect text after it drawn in white — as two separate draws from
-    ;; the start (per user direction: not a white pass then a colour
-    ;; overdraw). Copies "NAME:" out of the shared gc_card_desc string into
-    ;; scratch, NUL-terminated right after the colon; never touches the
-    ;; read-only description table itself.
-    ld hl, (gc_desc_ptr)
-    ld de, #gc_desc_name_buf
-    ld b, #0                        ;; b = name length incl. colon (chars)
-gcdd_copy_name:
-    ld a, (hl)
-    ld (de), a
-    inc hl
-    inc de
-    inc b
-    or a
-    jr z, gcdd_name_copied          ;; hit the string's own NUL (shouldn't
-                                     ;; happen — every description has a
-                                     ;; colon — but don't run off the end)
-    cp #58                          ;; ':'
-    jr nz, gcdd_copy_name
-    xor a
-    ld (de), a                      ;; NUL-terminate right after the colon
-gcdd_name_copied:
-    ld (gc_desc_rest_ptr), hl       ;; hl now points right after the colon
-    ld a, b
-    ld (gc_desc_name_len), a
-
+    ld a, (hl)                      ;; raw card id (may carry CARD_UPGRADED_BIT)
     ld b, #COMBAT_DESC_Y
     ld c, #2                        ;; x=2 bytes, per user direction
-    ld de, #0xC000
-    call cpct_getScreenPtr_asm
-    ex de, hl
-    ld hl, #gc_desc_name_buf
-    ld c, #9                        ;; colour index 9 = Sky Blue (sys/text.s)
-    call sys_text_draw_string
-
-    ld a, (gc_desc_name_len)
-    add a, a                        ;; *FONT_WIDTH (2 bytes/char)
-    add a, #2                       ;; + the row's own x=2 start
-    ld c, a
-    ld b, #COMBAT_DESC_Y
-    ld de, #0xC000
-    call cpct_getScreenPtr_asm
-    ex de, hl
-    ld hl, (gc_desc_rest_ptr)
-    ld c, #0                        ;; bright white
-    call sys_text_draw_string
+    call gc_draw_card_desc
 
     call gc_draw_desc_effective
     pop iy

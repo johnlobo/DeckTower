@@ -41,7 +41,14 @@
 #$(eval $(call IMG2SP, CONVERT_PALETTE , $(PALETTE), g_palette ))
 #$(eval $(call IMG2SP, CONVERT         , img.png , w, h, array, palette, tileset))
 
-PALETTE0=0 13 2 3 6 15 24 12 16 9 10 14 11 20 1 26
+## Matched to the reference art's JASC-PAL swatch (RGB triples mapped to the
+## nearest CPC firmware colour, see /opt/cpctelera/cpctelera/tools/gfx/
+## amstrad-palette.gpl): 0,0,0 / 128,128,128 / 0,0,255 / 128,0,0 / 255,0,0 /
+## 255,128,0 / 128,0,128 / 255,128,128 / 255,255,0 / 128,128,0 / 0,128,0 /
+## 0,255,0 / 0,255,255 / 0,128,255 / 0,0,128 / 255,255,255 (2026-08-23, per
+## user direction -- pen 5 changed from Bright Magenta to Orange vs. the
+## 2026-08-21 palette; see git history for the previous list if ever needed).
+PALETTE0=0 13 2 3 6 15 4 16 24 12 9 18 20 11 1 26
 
 $(eval $(call IMG2SP, SET_MODE        , 0                  ))
 $(eval $(call IMG2SP, SET_FOLDER      , src/assets/sprites  ))

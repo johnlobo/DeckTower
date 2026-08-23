@@ -29,15 +29,21 @@ _smem_test_save:    .db 0       ;; saves the original value of the test byte
                                  ;; (this one has no placement constraint —
                                  ;; only _smem_test_byte below does, see it)
 
-;; Fixed inside &4000–&7FFF (the banking window) — load-bearing: the
-;; detection works precisely because writing here while a bank is in lands
-;; in the EXTRA bank, not in normal RAM. Since normal _CODE/_DATA now link
-;; below &4000 (see cfg/build_config.mk), this one byte can't just ride
-;; along in the regular _DATA area anymore — it needs its own fixed .org,
-;; same pattern as main.s's transparency_table. Placed near the top of the
-;; window (&7FF0), far from _CODE_BOOT's own small footprint at &4000+.
-.area _ABS_MEMTEST (ABS)
-.org 0x7FF0
+;; SHOULD be fixed inside &4000-&7FFF (the banking window) -- the
+;; detection only works because writing here while a bank is in lands in
+;; the EXTRA bank, not in normal RAM. It was a separate ".area _ABS_MEMTEST
+;; (ABS)" + ".org 0x7FF0" (same pattern as main.s's transparency_table),
+;; but (a) that address collides with the live _DATA area at the current
+;; code size anyway (see cfg/build_config.mk's note -- pinning it there
+;; corrupted a real variable, tried and reverted 2026-08-21) and (b) an
+;; unpinned ABS area like this competes with the transparency_table for
+;; the linker's natural address-0 slot, which MUST go to the table (its
+;; content needs to actually be written into the binary -- see build_
+;; config.mk's -Wl-b_MSG_BUF0 comment for why forcing an address doesn't
+;; guarantee that). So: plain _DATA byte for now, wherever the linker
+;; puts it -- bank detection stays a no-op (always reports 64K-only,
+;; harmless) until the banking window has genuine free space and this can
+;; be properly re-pinned.
 _smem_test_byte:    .db 0
 
 .area _DATA

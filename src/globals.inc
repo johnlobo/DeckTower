@@ -81,6 +81,7 @@
 ;; sys/render.s
 .globl sys_render_clear_front_buffer
 .globl sys_render_draw_box
+.globl sys_render_pen_solid_byte
 .globl sys_render_drawSpriteMaskedAlignedColorizeM0_asm
 
 ;; sys/messages.s
@@ -161,6 +162,10 @@
 .globl gc_card_desc_num_offset
 .globl gc_num2asc
 .globl gc_word2asc
+.globl gc_draw_card_desc
+.globl gc_desc_rest_ptr
+.globl gc_desc_name_len
+.globl gc_desc_upgraded
 .globl gc_erase_row
 .globl gc_hit_anim_tick
 .globl gc_show_banner
