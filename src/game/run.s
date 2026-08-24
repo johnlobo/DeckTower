@@ -33,7 +33,12 @@ run_level::      .db 1    ;; 1-3 per DESIGN.md — level progression isn't
                            ;; real to read/write it from
 run_deck::       .ds RUN_DECK_MAX
 run_deck_count:: .db 0
+run_market_removes:: .db 0    ;; how many "remove card" purchases made so
+                                ;; far this run — game/market.s's removal
+                                ;; price scales with this (DESIGN.md:
+                                ;; "eliminar carta ~40, creciente cada uso")
 grac_card_id:    .db 0
+grrc_idx:        .db 0
 
 ;;
 ;; Start of _CODE area
@@ -77,6 +82,8 @@ game_run_init_new::
     ld (hl), #2
     ld a, #8
     ld (run_deck_count), a
+    xor a
+    ld (run_market_removes), a
     ret
 
 ;;-----------------------------------------------------------------
@@ -123,6 +130,54 @@ game_run_add_card::
     ret
 grac_full:
     scf
+    ret
+
+;;-----------------------------------------------------------------
+;;
+;; game_run_remove_card
+;;
+;;  Removes the card at run_deck[A] (an INDEX, not a card id) by shifting
+;;  every following entry left one slot (ldir), then decrements run_deck_
+;;  count. Used by game/market.s's "remove card" service — no bounds check
+;;  against a minimum deck size here, that's the caller's job (market.s
+;;  refuses to offer the service once run_deck_count is too low).
+;;  Input:  A = index into run_deck (0..run_deck_count-1)
+;;  Output:
+;;  Modified: AF, BC, DE, HL
+;;
+game_run_remove_card::
+    ld (grrc_idx), a
+    ld hl, #run_deck
+    ld e, a
+    ld d, #0
+    add hl, de                     ;; hl = &run_deck[idx] (the slot to drop)
+    ld d, h
+    ld e, l
+    inc de                         ;; de = &run_deck[idx+1] (copy source)
+    ex de, hl                      ;; ldir needs HL=source, DE=dest — hl was
+                                     ;; the dest slot, de the source above,
+                                     ;; swap them into the right registers
+
+    ld a, (run_deck_count)
+    ld b, a
+    ld a, (grrc_idx)
+    sub b
+    neg                             ;; a = run_deck_count - idx
+    dec a                           ;; a = how many entries follow idx
+    ld c, a
+    ld b, #0
+    ld a, c
+    or a
+    jr z, grrc_no_shift             ;; removing the LAST slot: nothing
+                                     ;; follows it — LDIR with BC=0 would
+                                     ;; wrap to a 65536-byte copy instead of
+                                     ;; a no-op, must skip it entirely
+    ldir                            ;; shift them all one slot left
+grrc_no_shift:
+
+    ld a, (run_deck_count)
+    dec a
+    ld (run_deck_count), a
     ret
 
 ;;-----------------------------------------------------------------

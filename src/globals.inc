@@ -198,9 +198,11 @@
 .globl run_level
 .globl run_deck
 .globl run_deck_count
+.globl run_market_removes
 .globl game_run_init_new
 .globl game_run_add_gold
 .globl game_run_add_card
+.globl game_run_remove_card
 .globl game_run_copy_deck_to_combat
 
 ;; game/enemies_data.s
@@ -215,11 +217,21 @@
 .globl game_reward_draw_desc
 .globl reward_sel
 
-;; game/node_placeholder.s
-.globl game_node_placeholder_start
-.globl game_node_placeholder_update
+;; game/rest.s
 .globl game_rest_start
 .globl game_rest_update
+
+;; game/event.s
+.globl game_event_start
+.globl game_event_update
+
+;; game/chest.s
+.globl game_chest_start
+.globl game_chest_update
+
+;; game/market.s
+.globl game_market_start
+.globl game_market_update
 
 ;; game/app.s
 .globl game_app_init

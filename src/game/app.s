@@ -12,7 +12,7 @@
 
 .area _DATA
 
-_game_version_string: .asciz " DECKTOWER V.170"
+_game_version_string: .asciz " DECKTOWER V.171-STEP1"
 
 ;; 0 = map screen, 1 = combat screen. Space on the map switches to combat
 ;; (TEMP: always the same placeholder fight — no map->combat wiring per node
@@ -75,22 +75,34 @@ game_app_update::
    jr z, gau_map
    cp #2
    jr z, gau_reward
-   cp #3
-   jr z, gau_node_placeholder
    cp #4
    jr z, gau_rest
+   cp #5
+   jr z, gau_event
+   cp #6
+   jr z, gau_chest
+   cp #7
+   jr z, gau_market
    jp gau_combat
 
 gau_reward:
    call game_reward_update
    jp gau_common
 
-gau_node_placeholder:
-   call game_node_placeholder_update
-   jp gau_common
-
 gau_rest:
    call game_rest_update
+   jp gau_common
+
+gau_event:
+   call game_event_update
+   jp gau_common
+
+gau_chest:
+   call game_chest_update
+   jp gau_common
+
+gau_market:
+   call game_market_update
    jp gau_common
 
 gau_map:
@@ -115,11 +127,21 @@ gau_map:
    jr z, gau_enter_combat
    cp #NODE_REST
    jr z, gau_enter_rest
-   jp game_node_placeholder_start   ;; MARKET/EVENT/CHEST: no real screen
-                                     ;; yet — placeholder instead of combat
-                                     ;; (sets its own _app_state)
+   cp #NODE_EVENT
+   jr z, gau_enter_event
+   cp #NODE_CHEST
+   jr z, gau_enter_chest
+   jp game_market_start             ;; only remaining case reachable here:
+                                     ;; NODE_MARKET — real screen (game/
+                                     ;; market.s), sets its own _app_state
 gau_enter_rest:
    jp game_rest_start               ;; real screen (game/rest.s) — sets its
+                                     ;; own _app_state
+gau_enter_event:
+   jp game_event_start              ;; real screen (game/event.s) — sets its
+                                     ;; own _app_state
+gau_enter_chest:
+   jp game_chest_start              ;; real screen (game/chest.s) — sets its
                                      ;; own _app_state
 gau_enter_combat:
    ld a, #1
@@ -191,9 +213,9 @@ gau_combat_over:
    call game_map_mark_visited       ;; ...and mark it visited (footprint icon)
    ;; Reward screen after every win — safe to always show one here now:
    ;; this branch is ONLY reached via real combat (gau_map routes MARKET/
-   ;; REST/EVENT/CHEST to game_node_placeholder_start instead, never to
-   ;; combat), so combat_encounter_type is always COMBAT/ELITE/BOSS by the
-   ;; time execution gets here.
+   ;; REST/EVENT/CHEST to their own real screens instead, never to combat),
+   ;; so combat_encounter_type is always COMBAT/ELITE/BOSS by the time
+   ;; execution gets here.
    jp game_reward_start             ;; sets _app_state=2 and draws its own
                                      ;; screen — the map's own full redraw
                                      ;; happens once the reward is resolved

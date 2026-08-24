@@ -1,0 +1,110 @@
+;;-----------------------------LICENSE NOTICE------------------------------------
+;;
+;;  This program is free software: you can redistribute it and/or modify
+;;  it under the terms of the GNU Lesser General Public License as published by
+;;  the Free Software Foundation, either version 3 of the License, or
+;;  (at your option) any later version.
+;;
+;;  This program is distributed in the hope that it will be useful,
+;;  but WITHOUT ANY WARRANTY; without even the implied warranty of
+;;  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+;;  GNU Lesser General Public License for more details.
+;;
+;;  You should have received a copy of the GNU Lesser General Public License
+;;  along with this program.  If not, see <http://www.gnu.org/licenses/>.
+;;-------------------------------------------------------------------------------
+
+;;==============================================================================
+;;  game/market.h.s — NODE_MARKET screen (DESIGN.md: "cartas + pociones +
+;;  eliminar carta del mazo, estilo StS clasico"). app.s's gau_map routes
+;;  NODE_MARKET here directly now (game/node_placeholder.s no longer has
+;;  any client — MARKET was its last one).
+;;
+;;  Pociones are left out — no potion system exists yet (same gap already
+;;  noted in game/event.h.s/game/chest.h.s for relics). What's left:
+;;
+;;   MARKET_STATE_BROWSE — 6 selectable items in two rows: 4 card offers
+;;                         (row 1, MARKET_CARD_Y) + REMOVE CARD/LEAVE
+;;                         (row 2, MARKET_ROW2_Y). Left/Right cycles
+;;                         through all 6 in index order (crossing rows is
+;;                         just index 3->4). Space buys/activates the
+;;                         current item.
+;;   MARKET_STATE_REMOVE_PICKER — paginated grid over the WHOLE run_deck
+;;                         (unlike rest.s's picker, no upgrade filter —
+;;                         every card is a valid removal target), same
+;;                         layout convention as rest.s's REST_STATE_PICKER.
+;;                         Space removes the picked card and pays for it
+;;                         (game_run_remove_card + gold deducted +
+;;                         run_market_removes incremented), Esc cancels
+;;                         back to BROWSE without spending anything.
+;;
+;;  Card prices are by rarity band (DESIGN.md §73: common ~25, poco comun
+;;  ~40, rara ~75) — looked up from the id ranges game/cards_data.h.s's
+;;  header comment documents (3-16 common, 17-24 uncommon, 25-27 rare),
+;;  there's no separate price table. Remove-card price starts at
+;;  MARKET_REMOVE_BASE and grows by MARKET_REMOVE_STEP per use this run
+;;  (run_market_removes, game/run.s) — DESIGN.md says "creciente cada uso"
+;;  without giving the exact step, MARKET_REMOVE_STEP=20 is this
+;;  implementation's choice.
+;;==============================================================================
+
+MARKET_OFFER_COUNT = 4    ;; distinct random cards offered per market visit
+
+MARKET_PRICE_COMMON   = 25
+MARKET_PRICE_UNCOMMON = 40
+MARKET_PRICE_RARE     = 75
+MARKET_REMOVE_BASE    = 40
+MARKET_REMOVE_STEP    = 20
+
+MARKET_STATE_BROWSE        = 0
+MARKET_STATE_REMOVE_PICKER = 1
+
+MARKET_ITEM_REMOVE = 4    ;; mkt_sel index for the REMOVE CARD row-2 slot
+MARKET_ITEM_LEAVE  = 5    ;; mkt_sel index for the LEAVE row-2 slot
+MARKET_ITEM_COUNT  = 6
+
+MARKET_TITLE_Y   = 14      ;; right below the topbar (y=2..11)
+MARKET_TITLE_PEN = 10      ;; sys/text.s swap-colour index — 10 = Sky Blue
+                             ;; (NOT a PALETTE0 firmware pen, see event.h.s)
+
+MARKET_CARD_Y       = 40
+MARKET_CARD_X0      = 4
+MARKET_CARD_SPACING = 18   ;; 4 cards: last at 4+3*18=58, +S_CARDS_WIDTH(8)=66<=80
+MARKET_PRICE_Y       = 90  ;; below the card art (40+S_CARDS_HEIGHT(41)=81) —
+                             ;; a plain +3px gap (84) sat right against the
+                             ;; card's own bottom edge and read as missing
+                             ;; entirely (user-reported); +9px clears it
+MARKET_SOLD_Y         = 90 ;; same line, used instead of the price once bought
+MARKET_PRICE_PEN      = 8  ;; sys/text.s swap-colour index — 8 = Bright
+                             ;; Yellow (user direction: price text in
+                             ;; yellow, NOT a PALETTE0 firmware pen)
+
+MARKET_ARROW_ROW1_Y = 23   ;; MARKET_CARD_Y - S_ARROW_HEIGHT(17), sits right
+                             ;; below MARKET_TITLE_Y's text (14+9=23) with
+                             ;; no overlap either side
+MARKET_ROW2_Y        = 140
+MARKET_ARROW_ROW2_Y  = 121
+MARKET_ROW2_GAP       = 10 ;; bytes between "REMOVE CARD" and "LEAVE",
+                             ;; same convention as event.h.s's EVENT_OPTION_GAP
+
+MARKET_DESC_Y   = 160      ;; selected card's "NAME: effect" (cards only)
+MARKET_MSG_Y    = 170      ;; transient notice ("NOT ENOUGH GOLD", ...)
+MARKET_HINT_Y   = 190
+
+;; MARKET_STATE_REMOVE_PICKER: same grid convention as rest.h.s's
+;; REST_STATE_PICKER, but indexing run_deck directly (cursor value IS the
+;; run_deck index — no filtered indirection list needed, every card is a
+;; valid removal candidate).
+MARKET_PICK_COLS         = 6
+MARKET_PICK_ROWS_MAX     = 3
+MARKET_PICK_PAGE_SIZE    = MARKET_PICK_COLS*MARKET_PICK_ROWS_MAX  ;; = 18
+MARKET_PICK_X0           = 4
+MARKET_PICK_COL_SPACING  = 13
+MARKET_PICK_CARD_Y0      = 14
+MARKET_PICK_ROW_SPACING  = 49
+MARKET_PICK_BOX_WPAD     = 2
+MARKET_PICK_BOX_HPAD     = 2
+MARKET_PICK_PAGE_LABEL_Y = 2
+MARKET_PICK_PAGE_LABEL_X = 56
+MARKET_PICK_DESC_Y       = 170
+MARKET_PICK_HINT_Y       = 191

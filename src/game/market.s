@@ -1,0 +1,1167 @@
+;;-----------------------------LICENSE NOTICE------------------------------------
+;;
+;;  This program is free software: you can redistribute it and/or modify
+;;  it under the terms of the GNU Lesser General Public License as published by
+;;  the Free Software Foundation, either version 3 of the License, or
+;;  (at your option) any later version.
+;;
+;;  This program is distributed in the hope that it will be useful,
+;;  but WITHOUT ANY WARRANTY; without even the implied warranty of
+;;  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+;;  GNU Lesser General Public License for more details.
+;;
+;;  You should have received a copy of the GNU Lesser General Public License
+;;  along with this program.  If not, see <http://www.gnu.org/licenses/>.
+;;-------------------------------------------------------------------------------
+
+.module game_market
+
+.include "cpctelera.h.s"
+.include "game/market.h.s"
+.include "game/combat.h.s"      ;; S_CARDS_WIDTH/HEIGHT, S_ARROW_WIDTH/HEIGHT
+.include "game/cards_data.h.s"  ;; CARD_ID_MASK
+.include "game/reward.h.s"      ;; REWARD_POOL_START/REWARD_POOL_SIZE
+.include "globals.inc"
+
+;;
+;; Start of _DATA area
+;;
+.area _DATA
+
+mkt_state::          .db 0
+mkt_sel:              .db 0     ;; 0-3 card offers, MARKET_ITEM_REMOVE(4),
+                                   ;; MARKET_ITEM_LEAVE(5)
+mkt_input_locked:     .db 0
+
+mkt_card_id:   .ds MARKET_OFFER_COUNT
+mkt_card_sold: .ds MARKET_OFFER_COUNT
+mkt_card_price: .ds MARKET_OFFER_COUNT
+mkt_remove_x:  .db 0    ;; centred-pair x positions for the row-2 labels,
+mkt_leave_x:   .db 0    ;; computed once at market_start (fixed strings)
+
+mkt_pick_idx:  .db 0     ;; grsi_/gcs_-style scratch for the distinct-pick loop
+mkt_pick_candidate: .db 0
+
+mkt_remove_price: .db 0  ;; current REMOVE CARD price, recomputed whenever
+                           ;; shown (depends on run_market_removes)
+
+mkt_msg_ptr:   .dw 0
+mkt_msg_active: .db 0
+
+;; MARKET_STATE_REMOVE_PICKER — same grid convention as rest.s's picker,
+;; but the cursor value IS the run_deck index directly (no filtered list)
+mkt_pick_cursor:      .db 0
+mkt_pick_page:        .db 0
+mkt_pick_page_start:  .db 0
+mkt_pick_total_pages: .db 0
+mkt_pick_cursor_local: .db 0
+mkt_pick_old_page:    .db 0
+mkt_pick_grid_i:      .db 0
+mkt_pick_tmp_x:       .db 0
+mkt_pick_tmp_y:       .db 0
+mkt_pick_box_pattern: .db 0
+mkt_pick_box_x:       .db 0
+mkt_pick_box_y:       .db 0
+mkt_pick_box_valid:   .db 0
+mkt_pick_card_id:     .db 0
+
+mkt_s_title:   .asciz "MARKET"
+mkt_s_remove:  .asciz "REMOVE CARD"
+mkt_s_leave:   .asciz "LEAVE"
+mkt_s_sold:    .asciz "SOLD"
+mkt_s_gold_suffix: .db "G", 0
+mkt_s_hint_browse: .asciz "SPACE: BUY/USE"
+mkt_s_hint_picker: .asciz "SPACE: REMOVE  ESC: BACK"
+mkt_s_msg_no_gold: .asciz "NOT ENOUGH GOLD"
+mkt_s_msg_sold:    .asciz "ALREADY SOLD"
+mkt_s_msg_too_small: .asciz "DECK TOO SMALL"
+mkt_price_buf: .ds 4
+mkt_s_page_prefix: .asciz "PAGE "
+mkt_s_page_slash:  .asciz "/"
+mkt_page_buf: .ds 12
+
+;;
+;; Start of _CODE area
+;;
+.area _CODE
+
+;;-----------------------------------------------------------------
+;;
+;; game_market_start
+;;
+;;  Entry point for NODE_MARKET — app.s's gau_map routes here directly.
+;;  Picks MARKET_OFFER_COUNT distinct random card ids (same distinct-pick
+;;  loop as reward.s), prices them by rarity band, computes the row-2
+;;  label x positions, and draws MARKET_STATE_BROWSE. Sets _app_state=7;
+;;  app.s dispatches to game_market_update from there.
+;;  Input:
+;;  Output:
+;;  Modified: AF, BC, DE, HL
+;;
+game_market_start::
+    ld a, #7
+    ld (_app_state), a
+
+    xor a
+    ld (mkt_pick_idx), a
+mms_pick_loop:
+    ld a, #(REWARD_POOL_SIZE-1)
+    call sys_util_get_random_number
+    add a, #REWARD_POOL_START
+    ld (mkt_pick_candidate), a
+
+    ld b, #0
+    ld hl, #mkt_card_id
+mms_check_loop:
+    ld a, (mkt_pick_idx)
+    cp b
+    jr z, mms_check_ok
+    ld a, (hl)
+    ld c, a
+    ld a, (mkt_pick_candidate)
+    cp c
+    jr z, mms_pick_loop            ;; duplicate: retry
+    inc hl
+    inc b
+    jr mms_check_loop
+mms_check_ok:
+    ld a, (mkt_pick_idx)
+    ld hl, #mkt_card_id
+    ld e, a
+    ld d, #0
+    add hl, de
+    ld a, (mkt_pick_candidate)
+    ld (hl), a
+
+    ;; price by rarity band (game/cards_data.h.s: 3-16 common, 17-24
+    ;; uncommon, 25-27 rare)
+    ld c, #MARKET_PRICE_COMMON
+    cp #17
+    jr c, mms_price_set
+    ld c, #MARKET_PRICE_UNCOMMON
+    cp #25
+    jr c, mms_price_set
+    ld c, #MARKET_PRICE_RARE
+mms_price_set:
+    ld a, (mkt_pick_idx)
+    ld hl, #mkt_card_price
+    ld e, a
+    ld d, #0
+    add hl, de
+    ld a, c
+    ld (hl), a
+
+    ld a, (mkt_pick_idx)
+    ld hl, #mkt_card_sold
+    ld e, a
+    ld d, #0
+    add hl, de
+    xor a
+    ld (hl), a
+
+    ld a, (mkt_pick_idx)
+    inc a
+    ld (mkt_pick_idx), a
+    cp #MARKET_OFFER_COUNT
+    jr nz, mms_pick_loop
+
+    call mkt_calc_row2_x
+
+    xor a
+    ld (mkt_sel), a
+    ld (mkt_input_locked), a
+    ld (mkt_msg_active), a
+    ld a, #MARKET_STATE_BROWSE
+    ld (mkt_state), a
+
+    jp mkt_draw_all
+
+;;-----------------------------------------------------------------
+;; mkt_str_width (internal)
+;;   Input: HL = asciz string pointer
+;;   Output: A = width in bytes (length*2, mode 0 FONT_WIDTH convention)
+;;   Modified: AF
+mkt_str_width:
+    call sys_text_str_length
+    add a, a
+    ret
+
+;;-----------------------------------------------------------------
+;; mkt_calc_row2_x (internal)
+;;   Centres "REMOVE CARD"/"LEAVE" as a pair (MARKET_ROW2_GAP bytes apart)
+;;   into mkt_remove_x/mkt_leave_x — same technique as event.s's
+;;   event_calc_option_x.
+;;   Modified: AF, BC, DE, HL
+mkt_calc_row2_x:
+    ld hl, #mkt_s_remove
+    call mkt_str_width
+    ld b, a
+    ld hl, #mkt_s_leave
+    call mkt_str_width
+    add a, b
+    add a, #MARKET_ROW2_GAP
+    ld b, a
+    ld a, #80
+    sub b
+    srl a
+    ld (mkt_remove_x), a
+
+    ld b, a
+    ld hl, #mkt_s_remove
+    call mkt_str_width
+    add a, b
+    add a, #MARKET_ROW2_GAP
+    ld (mkt_leave_x), a
+    ret
+
+;;-----------------------------------------------------------------
+;; mkt_item_x (internal)
+;;   Input: A = item index (0..MARKET_ITEM_COUNT-1)
+;;   Output: C = x (bytes) that item is drawn/pointed at
+;;   Modified: AF, BC
+mkt_item_x:
+    cp #MARKET_OFFER_COUNT
+    jr nc, mix_row2
+    ld b, a
+    ld a, #MARKET_CARD_SPACING
+    ;; a*b via repeated add — MARKET_OFFER_COUNT is tiny (4), not worth
+    ;; sys_util_h_times_e's setup cost here
+    ld c, #0
+mix_mul_loop:
+    ld e, a
+    xor a
+    or b
+    jr z, mix_mul_done
+    ld a, c
+    add a, e
+    ld c, a
+    dec b
+    ld a, e
+    jr mix_mul_loop
+mix_mul_done:
+    ld a, c
+    add a, #MARKET_CARD_X0
+    ld c, a
+    ret
+mix_row2:
+    cp #MARKET_ITEM_REMOVE
+    jr nz, mix_leave
+    ld a, (mkt_remove_x)
+    ld c, a
+    ret
+mix_leave:
+    ld a, (mkt_leave_x)
+    ld c, a
+    ret
+
+;;-----------------------------------------------------------------
+;; mkt_recompute_remove_price (internal)
+;;   mkt_remove_price = MARKET_REMOVE_BASE + MARKET_REMOVE_STEP *
+;;   min(run_market_removes, 10) — capped so a very long run can't overflow
+;;   a byte (40 + 20*10 = 240, still fits).
+;;   Modified: AF, BC
+mkt_recompute_remove_price:
+    ld a, (run_market_removes)
+    cp #11
+    jr c, mrrp_use
+    ld a, #10
+mrrp_use:
+    ld b, a
+    ld a, #MARKET_REMOVE_BASE
+mrrp_loop:
+    ld c, a
+    xor a
+    or b
+    jr z, mrrp_done
+    ld a, c
+    add a, #MARKET_REMOVE_STEP
+    dec b
+    jr mrrp_loop
+mrrp_done:
+    ld a, c
+    ld (mkt_remove_price), a
+    ret
+
+;;-----------------------------------------------------------------
+;; mkt_draw_offer_slot (internal)
+;;   Input: A = offer index (0..MARKET_OFFER_COUNT-1)
+;;   Draws the card art (unless sold) and the price/"SOLD" line under it.
+;;   The index is stashed in mkt_pick_grid_i (scratch, unused while the
+;;   picker isn't active) so every step below can re-read it instead of
+;;   juggling it through AF across the intervening calls.
+;;   Modified: AF, BC, DE, HL
+mkt_draw_offer_slot:
+    ld (mkt_pick_grid_i), a
+    call mkt_item_x                 ;; c = x
+    ld a, c
+    ld (mkt_pick_tmp_x), a
+
+    ld a, (mkt_pick_grid_i)
+    ld hl, #mkt_card_sold
+    ld e, a
+    ld d, #0
+    add hl, de
+    ld a, (hl)
+    or a
+    jr nz, mdos_sold
+
+    ld a, (mkt_pick_grid_i)
+    ld hl, #mkt_card_id
+    ld e, a
+    ld d, #0
+    add hl, de
+    ld a, (hl)
+    ld (mkt_pick_card_id), a
+
+    ld a, (mkt_pick_tmp_x)
+    ld c, a
+    ld b, #MARKET_CARD_Y
+    ld de, #0xC000
+    call cpct_getScreenPtr_asm
+    ex de, hl
+    ld a, (mkt_pick_card_id)
+    call gc_draw_card
+
+    ;; price line, "nnG"
+    ld a, (mkt_pick_grid_i)
+    ld hl, #mkt_card_price
+    ld e, a
+    ld d, #0
+    add hl, de
+    ld a, (hl)
+    ld de, #mkt_price_buf
+    call gc_num2asc
+    ld a, #'G'
+    ld (de), a
+    inc de
+    xor a
+    ld (de), a
+
+    ld a, (mkt_pick_tmp_x)
+    ld c, a
+    ld b, #MARKET_PRICE_Y
+    ld de, #0xC000
+    call cpct_getScreenPtr_asm
+    ex de, hl
+    ld hl, #mkt_price_buf
+    ld c, #MARKET_PRICE_PEN
+    jp sys_text_draw_string
+mdos_sold:
+    ld a, (mkt_pick_tmp_x)
+    ld c, a
+    ld b, #MARKET_PRICE_Y
+    ld de, #0xC000
+    call cpct_getScreenPtr_asm
+    ex de, hl
+    ld hl, #mkt_s_sold
+    ld c, #0
+    jp sys_text_draw_string
+
+;;-----------------------------------------------------------------
+;; mkt_draw_row2 (internal)
+;;   Draws "REMOVE CARD" and "LEAVE" at their pre-computed centred-pair
+;;   positions (mkt_remove_x/mkt_leave_x, see mkt_calc_row2_x).
+;;   Modified: AF, BC, DE, HL
+mkt_draw_row2:
+    ld a, (mkt_remove_x)
+    ld c, a
+    ld b, #MARKET_ROW2_Y
+    ld de, #0xC000
+    call cpct_getScreenPtr_asm
+    ex de, hl
+    ld hl, #mkt_s_remove
+    ld c, #0
+    call sys_text_draw_string
+
+    ld a, (mkt_leave_x)
+    ld c, a
+    ld b, #MARKET_ROW2_Y
+    ld de, #0xC000
+    call cpct_getScreenPtr_asm
+    ex de, hl
+    ld hl, #mkt_s_leave
+    ld c, #0
+    jp sys_text_draw_string
+
+;;-----------------------------------------------------------------
+;; mkt_draw_arrow (internal)
+;;   Erases both possible arrow rows (row1 above the cards, row2 above
+;;   REMOVE/LEAVE — cheap, avoids tracking which row the arrow was last
+;;   drawn on) then redraws it above whichever item mkt_sel points at.
+;;   Modified: AF, BC, DE, HL
+mkt_draw_arrow:
+    ld b, #MARKET_ARROW_ROW1_Y
+    ld c, #0
+    ld d, #S_ARROW_HEIGHT
+    ld e, #80
+    call gc_erase_row
+    ld b, #MARKET_ARROW_ROW2_Y
+    ld c, #0
+    ld d, #S_ARROW_HEIGHT
+    ld e, #80
+    call gc_erase_row
+
+    ld a, (mkt_sel)
+    push af
+    call mkt_item_x                 ;; c = x
+    pop af
+    cp #MARKET_OFFER_COUNT
+    jr nc, mda_row2
+    ld b, #MARKET_ARROW_ROW1_Y
+    jr mda_have_y
+mda_row2:
+    ld b, #MARKET_ARROW_ROW2_Y
+mda_have_y:
+    ld de, #0xC000
+    call cpct_getScreenPtr_asm
+    ex de, hl
+    ld hl, #_s_arrow
+    ld c, #S_ARROW_WIDTH
+    ld b, #S_ARROW_HEIGHT
+    jp cpct_drawSprite_asm
+
+;;-----------------------------------------------------------------
+;; mkt_draw_desc (internal)
+;;   Shows the currently-selected card's "NAME: effect" (mkt_sel<4 and not
+;;   sold), or blanks the line otherwise (REMOVE/LEAVE/a sold slot don't
+;;   have a card description).
+;;   Modified: AF, BC, DE, HL
+mkt_draw_desc:
+    ld b, #MARKET_DESC_Y
+    ld c, #0
+    ld d, #9
+    ld e, #80
+    call gc_erase_row
+
+    ld a, (mkt_sel)
+    cp #MARKET_OFFER_COUNT
+    ret nc
+
+    ld hl, #mkt_card_sold
+    ld e, a
+    ld d, #0
+    add hl, de
+    ld a, (hl)
+    or a
+    ret nz
+
+    ld a, (mkt_sel)
+    ld hl, #mkt_card_id
+    ld e, a
+    ld d, #0
+    add hl, de
+    ld a, (hl)
+    ld b, #MARKET_DESC_Y
+    ld c, #2
+    jp gc_draw_card_desc
+
+;;-----------------------------------------------------------------
+;; mkt_clear_msg (internal)
+;;   Modified: AF, BC, DE, HL
+mkt_clear_msg:
+    xor a
+    ld (mkt_msg_active), a
+    ld b, #MARKET_MSG_Y
+    ld c, #0
+    ld d, #9
+    ld e, #80
+    jp gc_erase_row
+
+;;-----------------------------------------------------------------
+;; mkt_show_msg (internal)
+;;   Input: HL = asciz string pointer
+;;   Modified: AF, BC, DE, HL
+mkt_show_msg:
+    ld (mkt_msg_ptr), hl
+    ld a, #1
+    ld (mkt_msg_active), a
+    ld b, #MARKET_MSG_Y
+    ld c, #0
+    ld d, #9
+    ld e, #80
+    call gc_erase_row
+    ld b, #MARKET_MSG_Y
+    ld c, #2
+    ld de, #0xC000
+    call cpct_getScreenPtr_asm
+    ex de, hl
+    ld hl, (mkt_msg_ptr)
+    ld c, #0
+    jp sys_text_draw_string
+
+;;-----------------------------------------------------------------
+;; mkt_draw_hint (internal)
+;;   Modified: AF, BC, DE, HL
+mkt_draw_hint:
+    ld b, #MARKET_HINT_Y
+    ld c, #2
+    ld de, #0xC000
+    call cpct_getScreenPtr_asm
+    ex de, hl
+    ld hl, #mkt_s_hint_browse
+    ld c, #0
+    jp sys_text_draw_string
+
+;;-----------------------------------------------------------------
+;; mkt_draw_all (internal)
+;;   Full MARKET_STATE_BROWSE redraw: clear, topbar, title, the 4 offer
+;;   slots, row 2, the arrow, the description, and the hint.
+;;   Modified: AF, BC, DE, HL
+mkt_draw_all:
+    call sys_render_clear_front_buffer
+    call game_combat_draw_topbar
+
+    ld hl, #mkt_s_title
+    call mkt_str_width
+    ld b, a
+    ld a, #80
+    sub b
+    srl a
+    ld c, a
+    ld b, #MARKET_TITLE_Y
+    ld de, #0xC000
+    call cpct_getScreenPtr_asm
+    ex de, hl
+    ld hl, #mkt_s_title
+    ld c, #MARKET_TITLE_PEN
+    call sys_text_draw_string
+
+    xor a
+mda_slot_loop:
+    push af
+    call mkt_draw_offer_slot
+    pop af
+    inc a
+    cp #MARKET_OFFER_COUNT
+    jr nz, mda_slot_loop
+
+    call mkt_draw_row2
+    call mkt_draw_arrow
+    call mkt_draw_desc
+    xor a
+    ld (mkt_msg_active), a
+    jp mkt_draw_hint
+
+;;-----------------------------------------------------------------
+;;
+;; game_market_update
+;;
+;;  Called every frame while _app_state==7 (app.s). Dispatches on
+;;  mkt_state to the matching sub-screen's input handler.
+;;  Input:
+;;  Output:
+;;  Modified: AF, BC, DE, HL
+;;
+game_market_update::
+    ld a, (mkt_state)
+    cp #MARKET_STATE_BROWSE
+    jp z, mkt_update_browse
+    jp mkt_update_picker
+
+;;-----------------------------------------------------------------
+;; mkt_update_browse (internal)
+;;   Left/Right moves mkt_sel across all MARKET_ITEM_COUNT items (no
+;;   wrap), Space activates the current one. Debounced (mkt_input_locked),
+;;   same pattern as rest.s/event.s.
+mkt_update_browse:
+    ld a, (mkt_input_locked)
+    or a
+    jr z, mub_dispatch
+    ld hl, #Key_CursorLeft
+    call cpct_isKeyPressed_asm
+    or a
+    ret nz
+    ld hl, #Key_CursorRight
+    call cpct_isKeyPressed_asm
+    or a
+    ret nz
+    ld hl, #Key_Space
+    call cpct_isKeyPressed_asm
+    or a
+    ret nz
+    xor a
+    ld (mkt_input_locked), a
+    ret
+mub_dispatch:
+    ld hl, #Key_CursorLeft
+    call cpct_isKeyPressed_asm
+    or a
+    jr z, mub_right
+    ld a, (mkt_sel)
+    or a
+    jr z, mub_locked
+    dec a
+    ld (mkt_sel), a
+    call mkt_clear_msg
+    call mkt_draw_arrow
+    call mkt_draw_desc
+    jr mub_locked
+mub_right:
+    ld hl, #Key_CursorRight
+    call cpct_isKeyPressed_asm
+    or a
+    jr z, mub_space
+    ld a, (mkt_sel)
+    cp #(MARKET_ITEM_COUNT-1)
+    jr z, mub_locked
+    inc a
+    ld (mkt_sel), a
+    call mkt_clear_msg
+    call mkt_draw_arrow
+    call mkt_draw_desc
+mub_locked:
+    ld a, #1
+    ld (mkt_input_locked), a
+    ret
+mub_space:
+    ld hl, #Key_Space
+    call cpct_isKeyPressed_asm
+    or a
+    ret z
+    ld a, #1
+    ld (mkt_input_locked), a
+
+    ld a, (mkt_sel)
+    cp #MARKET_ITEM_REMOVE
+    jr z, mub_do_remove
+    cp #MARKET_ITEM_LEAVE
+    jr z, mub_do_leave
+    jp mkt_buy_card
+mub_do_remove:
+    jp mkt_enter_remove_picker
+mub_do_leave:
+    jp mkt_leave
+
+;;-----------------------------------------------------------------
+;; mkt_buy_card (internal)
+;;   mkt_sel (0..3): buys that offer if affordable and not already sold.
+;;   Modified: AF, BC, DE, HL
+mkt_buy_card:
+    ld a, (mkt_sel)
+    ld hl, #mkt_card_sold
+    ld e, a
+    ld d, #0
+    add hl, de
+    ld a, (hl)
+    or a
+    jr z, mbc_check_gold
+    ld hl, #mkt_s_msg_sold
+    jp mkt_show_msg
+mbc_check_gold:
+    ld a, (mkt_sel)
+    ld hl, #mkt_card_price
+    ld e, a
+    ld d, #0
+    add hl, de
+    ld a, (hl)
+    ld c, a                          ;; c = price
+    ld hl, (run_gold)
+    ld b, #0
+    ld a, l
+    sub c
+    ld a, h
+    sbc a, b
+    jr nc, mbc_afford                ;; run_gold >= price
+    ld hl, #mkt_s_msg_no_gold
+    jp mkt_show_msg
+mbc_afford:
+    ld a, (mkt_sel)
+    ld hl, #mkt_card_price
+    ld e, a
+    ld d, #0
+    add hl, de
+    ld a, (hl)                       ;; a = price (0-75)
+    neg                               ;; a = -price mod 256, carry set iff price!=0
+    ld l, a
+    sbc a, a                          ;; a = 0xFF if carry (price!=0), else 0x00
+    ld h, a                           ;; hl = -price, sign-extended to 16 bits
+    call game_run_add_gold
+
+    ld a, (mkt_sel)
+    ld hl, #mkt_card_id
+    ld e, a
+    ld d, #0
+    add hl, de
+    ld a, (hl)
+    call game_run_add_card
+
+    ld a, (mkt_sel)
+    ld hl, #mkt_card_sold
+    ld e, a
+    ld d, #0
+    add hl, de
+    ld a, #1
+    ld (hl), a
+
+    call game_combat_draw_topbar
+    ld a, (mkt_sel)
+    call mkt_draw_offer_slot
+    call mkt_clear_msg
+    jp mkt_draw_desc
+
+;;-----------------------------------------------------------------
+;; mkt_leave (internal)
+;;   Confirms the node and returns to the map, same convention as
+;;   node_placeholder/rest/event/chest.
+;;   Modified: AF, BC, DE, HL
+mkt_leave:
+    call game_map_confirm_move
+    call game_map_mark_visited
+    xor a
+    ld (_app_state), a
+    call sys_render_clear_front_buffer
+    jp game_map_render_all
+
+;;-----------------------------------------------------------------
+;; mkt_enter_remove_picker (internal)
+;;   Guards (deck too small / can't afford) then switches to
+;;   MARKET_STATE_REMOVE_PICKER.
+;;   Modified: AF, BC, DE, HL
+mkt_enter_remove_picker:
+    ld a, (run_deck_count)
+    cp #2
+    jr nc, merp_check_gold
+    ld hl, #mkt_s_msg_too_small
+    jp mkt_show_msg
+merp_check_gold:
+    call mkt_recompute_remove_price
+    ld hl, (run_gold)
+    ld a, (mkt_remove_price)
+    ld c, a
+    ld b, #0
+    ld a, l
+    sub c
+    ld a, h
+    sbc a, b
+    jr nc, merp_ok
+    ld hl, #mkt_s_msg_no_gold
+    jp mkt_show_msg
+merp_ok:
+    xor a
+    ld (mkt_pick_cursor), a
+    ld a, #MARKET_STATE_REMOVE_PICKER
+    ld (mkt_state), a
+    call sys_render_clear_front_buffer
+    call game_combat_draw_topbar
+    jp mkt_draw_picker
+
+;;-----------------------------------------------------------------
+;; mkt_calc_page (internal)
+;;   Same technique as rest.s's rest_calc_page, but against run_deck_count
+;;   directly (no filtered indirection list — every run_deck index is a
+;;   valid removal candidate).
+;;   Modified: AF, BC, DE, HL
+mkt_calc_page:
+    ld a, (mkt_pick_cursor)
+    ld b, #0
+mcp_loop:
+    cp #MARKET_PICK_PAGE_SIZE
+    jr c, mcp_done
+    sub #MARKET_PICK_PAGE_SIZE
+    inc b
+    jr mcp_loop
+mcp_done:
+    ld (mkt_pick_cursor_local), a
+    ld a, b
+    ld (mkt_pick_page), a
+    ld h, #MARKET_PICK_PAGE_SIZE
+    ld e, a
+    call sys_util_h_times_e
+    ld a, l
+    ld (mkt_pick_page_start), a
+
+    ld a, (run_deck_count)
+    ld b, #0
+mcp_tp_loop:
+    cp #MARKET_PICK_PAGE_SIZE
+    jr c, mcp_tp_check
+    sub #MARKET_PICK_PAGE_SIZE
+    inc b
+    jr mcp_tp_loop
+mcp_tp_check:
+    or a
+    jr z, mcp_tp_store
+    inc b
+mcp_tp_store:
+    ld a, b
+    ld (mkt_pick_total_pages), a
+    ret
+
+;;-----------------------------------------------------------------
+;; mkt_pick_row_col (internal)
+;;   Input: A = index within a page (0..MARKET_PICK_PAGE_SIZE-1)
+;;   Output: B = row, C = col
+;;   Modified: AF, BC
+mkt_pick_row_col:
+    ld b, #0
+mprc_loop:
+    cp #MARKET_PICK_COLS
+    jr c, mprc_done
+    sub #MARKET_PICK_COLS
+    inc b
+    jr mprc_loop
+mprc_done:
+    ld c, a
+    ret
+
+;;-----------------------------------------------------------------
+;; mkt_draw_page_label (internal)
+;;   Modified: AF, BC, DE, HL
+mkt_draw_page_label:
+    ld hl, #mkt_s_page_prefix
+    ld de, #mkt_page_buf
+    call sys_text_str_copy
+    ld a, (mkt_pick_page)
+    inc a
+    call gc_num2asc
+    ld hl, #mkt_s_page_slash
+    call sys_text_str_copy
+    ld a, (mkt_pick_total_pages)
+    call gc_num2asc
+    xor a
+    ld (de), a
+    ld b, #MARKET_PICK_PAGE_LABEL_Y
+    ld c, #MARKET_PICK_PAGE_LABEL_X
+    ld de, #0xC000
+    call cpct_getScreenPtr_asm
+    ex de, hl
+    ld hl, #mkt_page_buf
+    ld c, #0
+    jp sys_text_draw_string
+
+;;-----------------------------------------------------------------
+;; mkt_draw_picker (internal)
+;;   Full redraw of the current picker page — same structure as rest.s's
+;;   rest_draw_picker, but drawing run_deck[absolute_index] directly (no
+;;   pick_list indirection).
+;;   Modified: AF, BC, DE, HL
+mkt_draw_picker:
+    call mkt_calc_page
+
+    ld b, #(MARKET_PICK_CARD_Y0-(MARKET_PICK_BOX_HPAD/2))
+    ld c, #0
+    ld d, #(MARKET_PICK_ROW_SPACING*(MARKET_PICK_ROWS_MAX-1)+S_CARDS_HEIGHT+MARKET_PICK_BOX_HPAD)
+    ld e, #80
+    call gc_erase_row
+
+    xor a
+    ld (mkt_pick_grid_i), a
+mdp_grid_loop:
+    ld a, (mkt_pick_page_start)
+    ld b, a
+    ld a, (mkt_pick_grid_i)
+    cp #MARKET_PICK_PAGE_SIZE
+    jp nc, mdp_grid_done
+    add a, b                        ;; a = absolute run_deck index
+    ld hl, #run_deck_count
+    cp (hl)
+    jp nc, mdp_grid_done
+
+    push af
+    ld a, (mkt_pick_grid_i)
+    call mkt_pick_row_col
+    push bc
+    ld a, c
+    ld h, #MARKET_PICK_COL_SPACING
+    ld e, a
+    call sys_util_h_times_e
+    ld a, l
+    add a, #MARKET_PICK_X0
+    ld (mkt_pick_tmp_x), a
+    pop bc
+    push bc
+    ld a, b
+    ld h, #MARKET_PICK_ROW_SPACING
+    ld e, a
+    call sys_util_h_times_e
+    ld a, l
+    add a, #MARKET_PICK_CARD_Y0
+    ld (mkt_pick_tmp_y), a
+    pop bc
+
+    pop af                          ;; absolute run_deck index
+    ld hl, #run_deck
+    ld e, a
+    ld d, #0
+    add hl, de
+    ld a, (hl)                      ;; card id (may carry CARD_UPGRADED_BIT)
+    ld (mkt_pick_card_id), a
+
+    push af
+    ld a, (mkt_pick_tmp_y)
+    ld b, a
+    ld a, (mkt_pick_tmp_x)
+    ld c, a
+    ld de, #0xC000
+    call cpct_getScreenPtr_asm
+    ex de, hl
+    pop af
+    call gc_draw_card
+
+    ld a, (mkt_pick_grid_i)
+    inc a
+    ld (mkt_pick_grid_i), a
+    jp mdp_grid_loop
+mdp_grid_done:
+
+    ld b, #MARKET_PICK_PAGE_LABEL_Y
+    ld c, #MARKET_PICK_PAGE_LABEL_X
+    ld d, #9
+    ld e, #24
+    call gc_erase_row
+    ld a, (mkt_pick_total_pages)
+    cp #1
+    jr z, mdp_no_label
+    call mkt_draw_page_label
+mdp_no_label:
+
+    xor a
+    ld (mkt_pick_box_valid), a
+    call mkt_pick_draw_box
+    call mkt_pick_draw_desc
+
+    ld b, #MARKET_PICK_HINT_Y
+    ld c, #2
+    ld de, #0xC000
+    call cpct_getScreenPtr_asm
+    ex de, hl
+    ld hl, #mkt_s_hint_picker
+    ld c, #0
+    jp sys_text_draw_string
+
+;;-----------------------------------------------------------------
+;; mkt_pick_draw_box (internal)
+;;   Same XOR-toggle selector as rest.s's rest_pick_draw_box.
+;;   Modified: AF, BC, DE, HL
+mkt_pick_draw_box:
+    ld h, #8                        ;; pen 8 = firmware colour 24, bright
+    ld l, #8                        ;; yellow — same as map.s's node selector
+    call sys_render_pen_solid_byte
+    ld a, l
+    ld (mkt_pick_box_pattern), a
+
+    ld a, (mkt_pick_cursor_local)
+    call mkt_pick_row_col
+    push bc
+    ld a, c
+    ld h, #MARKET_PICK_COL_SPACING
+    ld e, a
+    call sys_util_h_times_e
+    ld a, l
+    add a, #MARKET_PICK_X0
+    sub #(MARKET_PICK_BOX_WPAD/2)
+    ld (mkt_pick_tmp_x), a
+    ld (mkt_pick_box_x), a
+    pop bc
+    push bc
+    ld a, b
+    ld h, #MARKET_PICK_ROW_SPACING
+    ld e, a
+    call sys_util_h_times_e
+    ld a, l
+    add a, #MARKET_PICK_CARD_Y0
+    sub #(MARKET_PICK_BOX_HPAD/2)
+    ld (mkt_pick_tmp_y), a
+    ld (mkt_pick_box_y), a
+    pop bc
+
+    call mkt_pick_xor_box_at_tmp
+    ld a, #1
+    ld (mkt_pick_box_valid), a
+    ret
+
+;;-----------------------------------------------------------------
+;; mkt_pick_erase_box (internal)
+;;   Modified: AF, BC, DE, HL
+mkt_pick_erase_box:
+    ld a, (mkt_pick_box_valid)
+    or a
+    ret z
+    ld a, (mkt_pick_box_x)
+    ld (mkt_pick_tmp_x), a
+    ld a, (mkt_pick_box_y)
+    ld (mkt_pick_tmp_y), a
+    jp mkt_pick_xor_box_at_tmp
+
+;;-----------------------------------------------------------------
+;; mkt_pick_xor_box_at_tmp (internal)
+;;   Modified: AF, BC, DE, HL
+mkt_pick_xor_box_at_tmp:
+    ld a, (mkt_pick_tmp_y)
+    ld b, a
+    ld a, (mkt_pick_tmp_x)
+    ld c, a
+    ld de, #0xC000
+    call cpct_getScreenPtr_asm
+    ex de, hl
+    ld b, #(S_CARDS_HEIGHT+MARKET_PICK_BOX_HPAD-1)
+    ld c, #(S_CARDS_WIDTH+MARKET_PICK_BOX_WPAD)
+    ld a, (mkt_pick_box_pattern)
+    jp sys_render_draw_box_xor
+
+;;-----------------------------------------------------------------
+;; mkt_pick_draw_desc (internal)
+;;   Modified: AF, BC, DE, HL
+mkt_pick_draw_desc:
+    ld b, #MARKET_PICK_DESC_Y
+    ld c, #0
+    ld d, #9
+    ld e, #80
+    call gc_erase_row
+
+    ld a, (mkt_pick_cursor)
+    ld hl, #run_deck
+    ld e, a
+    ld d, #0
+    add hl, de
+    ld a, (hl)
+    ld b, #MARKET_PICK_DESC_Y
+    ld c, #2
+    jp gc_draw_card_desc
+
+;;-----------------------------------------------------------------
+;; mkt_pick_move_cursor (internal)
+;;   Input: A = new mkt_pick_cursor value
+;;   Modified: AF, BC, DE, HL
+mkt_pick_move_cursor:
+    ld (mkt_pick_cursor), a
+    ld a, (mkt_pick_page)
+    ld (mkt_pick_old_page), a
+    call mkt_calc_page
+    ld a, (mkt_pick_page)
+    ld hl, #mkt_pick_old_page
+    cp (hl)
+    jr nz, mpmc_full_regrid
+    call mkt_pick_erase_box
+    call mkt_pick_draw_box
+    jp mkt_pick_draw_desc
+mpmc_full_regrid:
+    jp mkt_draw_picker
+
+;;-----------------------------------------------------------------
+;; mkt_update_picker (internal)
+;;   Left/Right/Up/Down move the cursor (no wrap), Space removes the
+;;   picked card (pays mkt_remove_price, game_run_remove_card, increments
+;;   run_market_removes) and returns to MARKET_STATE_BROWSE, Esc cancels
+;;   back to BROWSE without spending anything.
+mkt_update_picker:
+    ld a, (mkt_input_locked)
+    or a
+    jr z, mup_dispatch
+    ld hl, #Key_CursorLeft
+    call cpct_isKeyPressed_asm
+    or a
+    ret nz
+    ld hl, #Key_CursorRight
+    call cpct_isKeyPressed_asm
+    or a
+    ret nz
+    ld hl, #Key_CursorUp
+    call cpct_isKeyPressed_asm
+    or a
+    ret nz
+    ld hl, #Key_CursorDown
+    call cpct_isKeyPressed_asm
+    or a
+    ret nz
+    ld hl, #Key_Space
+    call cpct_isKeyPressed_asm
+    or a
+    ret nz
+    ld hl, #Key_Esc
+    call cpct_isKeyPressed_asm
+    or a
+    ret nz
+    xor a
+    ld (mkt_input_locked), a
+    ret
+mup_dispatch:
+    ld hl, #Key_CursorLeft
+    call cpct_isKeyPressed_asm
+    or a
+    jr z, mup_right
+    ld a, (mkt_pick_cursor)
+    or a
+    jr z, mup_locked
+    dec a
+    call mkt_pick_move_cursor
+    jr mup_locked
+mup_right:
+    ld hl, #Key_CursorRight
+    call cpct_isKeyPressed_asm
+    or a
+    jr z, mup_up
+    ld a, (run_deck_count)
+    dec a
+    ld b, a
+    ld a, (mkt_pick_cursor)
+    cp b
+    jr z, mup_locked
+    inc a
+    call mkt_pick_move_cursor
+    jr mup_locked
+mup_up:
+    ld hl, #Key_CursorUp
+    call cpct_isKeyPressed_asm
+    or a
+    jr z, mup_down
+    ld a, (mkt_pick_cursor)
+    cp #MARKET_PICK_COLS
+    jr c, mup_locked
+    sub #MARKET_PICK_COLS
+    call mkt_pick_move_cursor
+    jr mup_locked
+mup_down:
+    ld hl, #Key_CursorDown
+    call cpct_isKeyPressed_asm
+    or a
+    jr z, mup_space
+    ld a, (mkt_pick_cursor)
+    add a, #MARKET_PICK_COLS
+    ld hl, #run_deck_count
+    cp (hl)
+    jr nc, mup_locked
+    call mkt_pick_move_cursor
+mup_locked:
+    ld a, #1
+    ld (mkt_input_locked), a
+    ret
+mup_space:
+    ld hl, #Key_Space
+    call cpct_isKeyPressed_asm
+    or a
+    jr z, mup_esc
+    ld a, #1
+    ld (mkt_input_locked), a
+
+    ld a, (mkt_remove_price)
+    neg                               ;; a = -price mod 256, carry set iff price!=0
+    ld l, a
+    sbc a, a                          ;; a = 0xFF if carry (price!=0), else 0x00
+    ld h, a                           ;; hl = -price, sign-extended to 16 bits
+    call game_run_add_gold
+
+    ld a, (run_market_removes)
+    inc a
+    ld (run_market_removes), a
+
+    ld a, (mkt_pick_cursor)
+    call game_run_remove_card
+
+    xor a
+    ld (mkt_state), a
+    call sys_render_clear_front_buffer
+    call game_combat_draw_topbar
+    jp mkt_draw_all
+mup_esc:
+    ld hl, #Key_Esc
+    call cpct_isKeyPressed_asm
+    or a
+    ret z
+    ld a, #1
+    ld (mkt_input_locked), a
+    xor a
+    ld (mkt_state), a
+    call sys_render_clear_front_buffer
+    call game_combat_draw_topbar
+    jp mkt_draw_all
