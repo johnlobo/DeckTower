@@ -69,7 +69,16 @@ NODE_EMPTY  = 0xff
 MAP_COL_SPACING = 12   ;; bytes between branch columns on screen (icon 6B + gap)
 MAP_ROW_SPACING = 24   ;; pixels between step rows on screen (icon 12px + gap)
 MAP_X_OFFSET = 12              ;; bytes — centres a 5-column grid on screen
-MAP_Y_OFFSET = 16               ;; pixels — centres a 7-row grid on screen
+MAP_Y_OFFSET = 28               ;; pixels — top of the topmost (boss) row.
+                                  ;; The map screen now also draws the topbar
+                                  ;; (game_map_render_all, gold/level/step/
+                                  ;; deck — reused from combat.s, same as
+                                  ;; rest.s/node_placeholder.s), which
+                                  ;; occupies roughly y=2..11 — this centres
+                                  ;; the MAP_STEPS*MAP_ROW_SPACING+S_NODES_
+                                  ;; HEIGHT=156px-tall grid in the ~188px
+                                  ;; left below it (was 16, plain screen
+                                  ;; centring, before the topbar existed here)
 
 S_NODES_WIDTH  = 6   ;; bytes (12px, mode 0)
 S_NODES_HEIGHT = 12  ;; px
