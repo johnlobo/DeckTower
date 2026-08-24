@@ -151,9 +151,10 @@ Z80CCLINKARGS := -mz80 --no-std-crt0 -Wl-u \
                  -Wl-b_MSG_BUF0=0x8800 \
                  -l$(CPCT_LIB)
 # -Wl-b_MSG_BUF0=0x8800 (tried 0xAC00 on 2026-08-24 to reclaim budget below
-# 0xA6FF -- reverted same day, confirmed via user testing to hang the game
-# for real; see messages.h.s's MSG_BUFFER_ADDR comment for the full story.
-# Don't retry that move without an emulator to verify it live):
+# 0xA6FF -- reverted same day: card sprites stopped drawing at runtime,
+# confirmed NOT a stack collision or a static-link corruption (both ruled
+# out by direct testing) -- see messages.h.s's MSG_BUFFER_ADDR comment for
+# the full story. Don't retry that move without an emulator to verify it live):
 # sys/messages.s's message buffer declares ".area
 # _MSG_BUF (ABS)" + ".org MSG_BUFFER_ADDR" -- sdas splits that into an
 # empty "_MSG_BUF" plus a sized "_MSG_BUF0" carrying the real .org address

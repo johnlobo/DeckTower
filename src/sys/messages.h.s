@@ -41,15 +41,25 @@
 ;; MSG_BUFFER_ADDR history: 0x8100 -> 0x8800 (2026-08-20, main _CODE/_DATA/
 ;; _CODE_BOOT grew to within 14 bytes of 0x8100) -> tried 0xAC00 (2026-08-24,
 ;; to stop spending budget below 0xA6FF on a buffer that doesn't need to be
-;; there — reasoning was 0xA700-0xABFF is AMSDOS's disc workspace, dead
-;; once our code is running, and default SP=0xC000 growing down leaves
-;; headroom below it) -> REVERTED back to 0x8800 same day: user testing
-;; confirmed 0xAC00 hangs the game for real (isolated via step-by-step
-;; bisection of this whole session's changes — every OTHER change tested
-;; clean, only this address move broke it). Whatever actually lives in
-;; that region (this project's own reasoning about it was wrong somewhere
-;; — possibly CPCtelera engine internals, not just raw AMSDOS/stack), don't
-;; retry moving this above 0xA6FF without an emulator to verify it live.
+;; there) -> REVERTED same day, confirmed via user testing to break the game
+;; for real. What it actually does: card sprites (cpct_drawSprite_asm from
+;; _s_cards_00, no transparency_table involved) stop drawing while the game
+;; stays fully responsive — NOT a crash/hang. Ruled out by direct testing:
+;;   - Stack collision: SP sampled live every frame (game/app.s's temp
+;;     dbg_draw_sp, since removed) sat at a rock-steady 0xBFF6 throughout,
+;;     nowhere near 0xAC00.
+;;   - Static corruption: the two builds' .bin files are IDENTICAL except
+;;     for exactly 2 bytes — the address operands inside sys_messages_show/
+;;     close's own "ld hl,#_msg_buffer" instructions (confirmed via `cmp -l`
+;;     byte-diff against the .map's symbol table). No other code, no card
+;;     sprite data, nothing else shifts.
+;; So the corruption is a genuine RUNTIME effect of something claiming
+;; 0xAC00-0xB000 that isn't visible in the static image or the stack —
+;; possibly the DSK/AMSDOS loader or CPCtelera's own 128K-banking machinery
+;; (sys/mem.s) doing something with upper memory neither the static link
+;; map nor SP sampling can see. Diagnosing further needs an emulator with
+;; live memory-watch/breakpoints, which isn't available in this environment.
+;; Don't retry moving this above 0xA6FF without that.
 MSG_BUFFER_ADDR = 0x8800
 MSG_BUFFER_SIZE = 1024     ;; generous — actual boxes use well under this
 
