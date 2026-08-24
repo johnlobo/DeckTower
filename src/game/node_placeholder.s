@@ -29,7 +29,6 @@
 gnp_title_ptr: .dw 0
 
 gnp_s_market: .asciz "MARKET"
-gnp_s_rest:   .asciz "REST"
 gnp_s_event:  .asciz "EVENT"
 gnp_s_chest:  .asciz "CHEST"
 gnp_s_hint:   .asciz "PRESS ANY KEY TO CONTINUE"
@@ -43,9 +42,10 @@ gnp_s_hint:   .asciz "PRESS ANY KEY TO CONTINUE"
 ;;
 ;; game_node_placeholder_start
 ;;
-;;  Entry point for MARKET/REST/EVENT/CHEST nodes — app.s's gau_map
-;;  routes here instead of combat for these types (combat_encounter_type
-;;  already holds the node's type by the time this runs). Sets
+;;  Entry point for MARKET/EVENT/CHEST nodes — app.s's gau_map routes here
+;;  instead of combat for these types (combat_encounter_type already holds
+;;  the node's type by the time this runs). NODE_REST has its own real
+;;  screen now (game/rest.s), routed directly from app.s instead. Sets
 ;;  _app_state=3; app.s dispatches to game_node_placeholder_update from
 ;;  there.
 ;;  Input:
@@ -56,17 +56,12 @@ game_node_placeholder_start::
     ld a, (combat_encounter_type)
     cp #NODE_MARKET
     jr z, gnps_market
-    cp #NODE_REST
-    jr z, gnps_rest
     cp #NODE_EVENT
     jr z, gnps_event
     ld hl, #gnp_s_chest              ;; only remaining case reachable here
     jr gnps_have_string
 gnps_market:
     ld hl, #gnp_s_market
-    jr gnps_have_string
-gnps_rest:
-    ld hl, #gnp_s_rest
     jr gnps_have_string
 gnps_event:
     ld hl, #gnp_s_event

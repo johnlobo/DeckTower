@@ -916,15 +916,21 @@ gmcp_store:
 ;;
 ;; game_map_confirm_move
 ;;
-;;  Moves the cursor onto the selected candidate. The first confirm (before
-;;  game_map_started) places it at step 0 instead of advancing a step, since
-;;  there's no prior position yet. Erases the old selection box and draws the
-;;  new one instead of a full-screen redraw (user feedback) — nothing else on
-;;  screen changes when confirming, only which node is marked selected.
+;;  Moves the cursor onto the selected candidate (data only — does NOT
+;;  draw). The first confirm (before game_map_started) places it at step
+;;  0 instead of advancing a step, since there's no prior position yet.
+;;  Used to draw its own targeted erase/redraw here, but every actual
+;;  call site (combat win, node_placeholder, rest — see game/app.s,
+;;  node_placeholder.s, rest.s) calls this immediately before a FULL
+;;  sys_render_clear_front_buffer + game_map_render_all, while the
+;;  screen still shows the combat/rest/placeholder screen being left —
+;;  that targeted draw was drawing map furniture over the wrong backdrop
+;;  and got wiped a moment later anyway, visible as a brief flicker
+;;  (user-reported). If a live/incremental caller is ever added, give it
+;;  its own draw call instead of restoring one here.
 ;;  Modified: AF, BC, DE, HL
 ;;
 game_map_confirm_move::
-    call game_map_erase_selection
     ld a, (game_map_candidate_sel)
     ld hl, #game_map_candidates
     ld e, a
@@ -946,14 +952,15 @@ gmcm_advance:
     inc a
     ld (game_map_cursor_step), a
 gmcm_done:
-    call game_map_build_candidates
-    jp game_map_draw_selection
+    jp game_map_build_candidates
 
 ;;-----------------------------------------------------------------
 ;;
 ;; game_map_mark_visited
 ;;
-;;  See map.h.s.
+;;  Sets the just-left node's grid entry to NODE_VISITED (data only —
+;;  does NOT draw; see game_map_confirm_move's comment above for why).
+;;  Modified: AF, BC, DE, HL
 ;;
 game_map_mark_visited::
     ld a, (game_map_cursor_step)
@@ -966,9 +973,7 @@ game_map_mark_visited::
     ld d, #0
     add hl, de
     ld (hl), #NODE_VISITED
-    ld a, #NODE_VISITED
-    ld (gmr_type), a
-    jp game_map_render_node
+    ret
 
 ;;-----------------------------------------------------------------
 ;;

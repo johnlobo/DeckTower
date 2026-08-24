@@ -81,6 +81,7 @@
 ;; sys/render.s
 .globl sys_render_clear_front_buffer
 .globl sys_render_draw_box
+.globl sys_render_draw_box_xor
 .globl sys_render_pen_solid_byte
 .globl sys_render_drawSpriteMaskedAlignedColorizeM0_asm
 
@@ -217,6 +218,8 @@
 ;; game/node_placeholder.s
 .globl game_node_placeholder_start
 .globl game_node_placeholder_update
+.globl game_rest_start
+.globl game_rest_update
 
 ;; game/app.s
 .globl game_app_init

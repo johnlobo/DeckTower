@@ -18,7 +18,6 @@
 
 .include "cpctelera.h.s"
 .include "game/run.h.s"
-.include "game/cards_data.h.s"   ;; CARD_UPGRADED_BIT
 .include "globals.inc"
 
 ;;
@@ -46,12 +45,9 @@ grac_card_id:    .db 0
 ;; game_run_init_new
 ;;
 ;;  Resets run state for a brand new run: 0 gold, starter deck (DESIGN.md —
-;;  Slash x4/id0, Guard x3/id1, Charge x1/id2, 8 cards). Call once at boot
-;;  and at every "start over" point (defeat, abandon combat).
-;;  TEMP: the Charge card starts upgraded (CARD_UPGRADED_BIT set) purely so
-;;  the yellow overlay (gc_draw_card, game/combat.s) has something to show
-;;  in an emulator right now — remove once the real upgrade source (rest
-;;  node / reward roll) lands and sets the bit itself.
+;;  Slash x4/id0, Guard x3/id1, Charge x1/id2, 8 cards, all unupgraded).
+;;  Call once at boot and at every "start over" point (defeat, abandon
+;;  combat).
 ;;  Input:
 ;;  Output:
 ;;  Modified: AF, HL
@@ -78,7 +74,7 @@ game_run_init_new::
     inc hl
     ld (hl), #1
     inc hl
-    ld (hl), #(2 | CARD_UPGRADED_BIT)  ;; TEMP: Charge starts upgraded, see above
+    ld (hl), #2
     ld a, #8
     ld (run_deck_count), a
     ret

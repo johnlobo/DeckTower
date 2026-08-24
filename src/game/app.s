@@ -12,7 +12,7 @@
 
 .area _DATA
 
-_game_version_string: .asciz " DECKTOWER V.159"
+_game_version_string: .asciz " DECKTOWER V.170"
 
 ;; 0 = map screen, 1 = combat screen. Space on the map switches to combat
 ;; (TEMP: always the same placeholder fight — no map->combat wiring per node
@@ -59,7 +59,6 @@ game_app_init::
    call game_combat_init
 
    call game_map_init
-   call game_app_draw_version
    ret
 
 ;;-----------------------------------------------------------------
@@ -78,6 +77,8 @@ game_app_update::
    jr z, gau_reward
    cp #3
    jr z, gau_node_placeholder
+   cp #4
+   jr z, gau_rest
    jp gau_combat
 
 gau_reward:
@@ -88,11 +89,12 @@ gau_node_placeholder:
    call game_node_placeholder_update
    jp gau_common
 
+gau_rest:
+   call game_rest_update
+   jp gau_common
+
 gau_map:
    call game_map_update
-   call game_app_draw_version       ;; map screen only, per user direction —
-                                     ;; the version marker doesn't need to
-                                     ;; follow onto the combat screen too
 
    ld hl, #Key_Space
    call cpct_isKeyPressed_asm
@@ -111,9 +113,14 @@ gau_map:
    jr z, gau_enter_combat
    cp #NODE_BOSS
    jr z, gau_enter_combat
-   jp game_node_placeholder_start   ;; MARKET/REST/EVENT/CHEST: no real
-                                     ;; screen yet — placeholder instead of
-                                     ;; combat (sets its own _app_state)
+   cp #NODE_REST
+   jr z, gau_enter_rest
+   jp game_node_placeholder_start   ;; MARKET/EVENT/CHEST: no real screen
+                                     ;; yet — placeholder instead of combat
+                                     ;; (sets its own _app_state)
+gau_enter_rest:
+   jp game_rest_start               ;; real screen (game/rest.s) — sets its
+                                     ;; own _app_state
 gau_enter_combat:
    ld a, #1
    ld (_app_state), a
@@ -223,6 +230,11 @@ gau_common:
 gau_boot_prompt:
    call sys_render_clear_front_buffer
 
+   call game_app_draw_version       ;; version only ever shown here now —
+                                     ;; was redrawn every frame on the map
+                                     ;; screen too, per user direction that's
+                                     ;; gone now
+
    ld hl, #gab_s_loaded
    call sys_text_str_length
    add a, a
@@ -231,7 +243,8 @@ gau_boot_prompt:
    sub b
    srl a
    ld c, a
-   ld b, #20
+   ld b, #88                        ;; vertically centred pair (200px screen,
+                                     ;; ~24px block: 88 and 103, FONT_HEIGHT=9)
    ld de, #0xC000
    call cpct_getScreenPtr_asm
    ex de, hl
@@ -247,7 +260,7 @@ gau_boot_prompt:
    sub b
    srl a
    ld c, a
-   ld b, #35
+   ld b, #103
    ld de, #0xC000
    call cpct_getScreenPtr_asm
    ex de, hl
@@ -268,8 +281,9 @@ gabp_wait:
 ;;
 ;; game_app_draw_version
 ;;
-;;  Redraws the version string every frame — game_map_render_all clears the
-;;  whole front buffer on every cursor move, which would otherwise erase it.
+;;  Draws the version string — called once, from gau_boot_prompt, so it only
+;;  ever shows on the "GAME LOADED / PRESS ANY KEY" boot screen (per user
+;;  direction; used to also redraw every frame on the map screen).
 ;;  Input:
 ;;  Output:
 ;;  Modified: AF, BC, DE, HL, IX, IY

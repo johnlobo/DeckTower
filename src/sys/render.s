@@ -180,6 +180,83 @@ srdb_width: .db 0
 
 ;;-----------------------------------------------------------------
 ;;
+;; sys_render_draw_box_xor
+;;
+;;  Same border-only geometry as sys_render_draw_box (top/bottom full
+;;  rows, left/right single bytes per middle row, same interleaved-
+;;  scanline row-stepping), but XORs the pattern onto the existing screen
+;;  content instead of overwriting it. Calling this twice at the same DE
+;;  with the same pattern draws then perfectly erases the border, with no
+;;  need to know or redraw whatever was underneath (used for a selection
+;;  box that moves over other art every frame without repainting it).
+;;  No fill option — this is only ever used border-only.
+;;  Input:  DE = video memory address, upper-left corner
+;;          A  = colour pattern (mode-0 screen-format byte)
+;;          C  = width in bytes [1-64]
+;;          B  = height in bytes (>0)
+;;  Output:
+;;  Modified: AF, BC, DE, HL
+;;
+sys_render_draw_box_xor::
+    ld (srdbx_pattern), a
+    ld a, c
+    ld (srdbx_width), a
+    ld h, d
+    ld l, e
+    inc b
+    jr srdbx_line
+
+srdbx_next_line:
+    ld a, b
+    dec a
+    or a
+    ret z
+    ld b, a
+    ld a, (srdbx_width)
+    ld c, a
+    ld a, b
+    cp #1
+    jr z, srdbx_line
+    ld a, (srdbx_pattern)
+    xor (hl)
+    ld (hl), a
+    ld a, c
+    dec a
+    add_hl_a
+    ld a, (srdbx_pattern)
+    xor (hl)
+    ld (hl), a
+    jr srdbx_down_line
+
+srdbx_line:
+    ld a, (srdbx_pattern)
+    xor (hl)
+    ld (hl), a
+    inc hl
+    dec c
+    ld a, c
+    or a
+    jr nz, srdbx_line
+
+srdbx_down_line:
+    ld a, #8
+    add d
+    ld h, a
+    ld d, a
+    ld l, e
+    and #0x38
+    jp nz, srdbx_next_line
+    ld hl, #0xC050
+    add hl, de
+    ld d, h
+    ld e, l
+    jp srdbx_next_line
+
+srdbx_pattern: .db 0
+srdbx_width: .db 0
+
+;;-----------------------------------------------------------------
+;;
 ;; sys_render_drawSpriteMaskedAlignedColorizeM0_asm
 ;;
 ;;  Draws a masked mode-0 sprite while swapping one pen for another on the
