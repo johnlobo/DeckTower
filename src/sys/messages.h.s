@@ -38,13 +38,19 @@
 ;;  move this buffer without re-checking Z80CODELOC's current value.
 ;;==============================================================================
 
-MSG_BUFFER_ADDR = 0x8800   ;; fixed, normal RAM. Was 0x8100, bumped to 0x8800
-                            ;; (2026-08-20): main _CODE/_DATA/_CODE_BOOT grew
-                            ;; to within 14 bytes of 0x8100, real collision
-                            ;; risk. 0x8800 restores real headroom without
-                            ;; touching the (separate, deferred) _CODE_BOOT/
-                            ;; banking placement question. Re-check this gap
-                            ;; again if content keeps growing.
+;; MSG_BUFFER_ADDR history: 0x8100 -> 0x8800 (2026-08-20, main _CODE/_DATA/
+;; _CODE_BOOT grew to within 14 bytes of 0x8100) -> tried 0xAC00 (2026-08-24,
+;; to stop spending budget below 0xA6FF on a buffer that doesn't need to be
+;; there — reasoning was 0xA700-0xABFF is AMSDOS's disc workspace, dead
+;; once our code is running, and default SP=0xC000 growing down leaves
+;; headroom below it) -> REVERTED back to 0x8800 same day: user testing
+;; confirmed 0xAC00 hangs the game for real (isolated via step-by-step
+;; bisection of this whole session's changes — every OTHER change tested
+;; clean, only this address move broke it). Whatever actually lives in
+;; that region (this project's own reasoning about it was wrong somewhere
+;; — possibly CPCtelera engine internals, not just raw AMSDOS/stack), don't
+;; retry moving this above 0xA6FF without an emulator to verify it live.
+MSG_BUFFER_ADDR = 0x8800
 MSG_BUFFER_SIZE = 1024     ;; generous — actual boxes use well under this
 
 MSG_H = 20        ;; px, box height (one text line + border/padding)
