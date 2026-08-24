@@ -21,6 +21,7 @@
 .include "game/map.h.s"          ;; NODE_ELITE/NODE_BOSS, for combat_encounter_type
 .include "game/enemies_data.h.s" ;; ENEMY_L1_* ranges, for enemy selection below
 .include "game/cards_data.h.s"   ;; CARD_UPGRADED_BIT/CARD_ID_MASK/CARD_OVERLAY_FRAME, for gc_draw_card
+.include "sys/messages.h.s"      ;; MSG_Y/MSG_H, for the victory/defeat hint line
 .include "globals.inc"
 
 ;;
@@ -69,14 +70,18 @@ gc_hud_sen:  .asciz "NRG:"
 gc_hud_s3:   .asciz "/"
 gc_hud_buf: .ds 20
 
-;; Top status bar — gold/level/map progress, drawn once at combat entry
-;; (nothing here changes DURING a fight, so no per-frame redraw needed)
-gc_top_s_gold:  .asciz "GOLD:"
-gc_top_s_lvl:   .asciz " LVL:"
-gc_top_s_step:  .asciz " STEP:"
-gc_top_s_slash: .asciz "/"
-gc_top_s_deck:  .asciz " DECK:"
-gc_top_buf: .ds 40
+;; Top status bar — heart/coin/stairs/card icons (assets/topbar_icons.png)
+;; each followed by small-digit-font numbers (gc_draw_small_number16),
+;; replacing the old "GOLD:n LVL:n STEP:n/n DECK:n" text line. Scratch for
+;; gc_draw_small_number16 — separate from gc_stat_* (gc_draw_status_icon's
+;; own scratch) since a topbar redraw can happen while combat's per-actor
+;; HUD redraw is also in progress (game_combat_draw_hud now calls this too).
+gc_tb_x:       .db 0
+gc_tb_y:       .db 0
+gc_tb_pen:     .db 0
+gc_tb_count:   .db 0
+gc_tb_next_x:  .db 0
+gc_tb_digits:  .ds 4    ;; thousands,hundreds,tens,units — see gc_draw_small_number16
 gc_piles_s_deck: .asciz "DECK:"
 gc_piles_s_disc: .asciz "DSC:"
 gc_piles_s_exh:  .asciz "EXH:"
@@ -138,6 +143,10 @@ combat_encounter_type:: .db 0   ;; NODE_COMBAT/NODE_ELITE/NODE_BOSS — set by
 ;; here once won/lost.
 gc_over_s_victory: .asciz "PLAYER WINS"
 gc_over_s_defeat:  .asciz "ENEMY WINS"
+gc_over_s_hint:    .asciz "PRESS ANY KEY TO CONTINUE"
+gc_over_title_ptr:      .dw 0
+gc_over_fill_pattern:   .db 0
+gc_over_border_pattern: .db 0
 gc_turn_s_player::  .asciz "PLAYER TURN"
 gc_turn_s_enemy:   .asciz "ENEMY TURN"
 gc_turn_s_end:     .asciz "END OF TURN"
@@ -321,10 +330,12 @@ gci_init_enemy_slot:
 ;;-----------------------------------------------------------------
 ;; gc_apply_steal_gold (internal)
 ;;   Deducts gc_steal_amount from run_gold, clamped at 0 (can't go
-;;   negative), then redraws just the "GOLD:n" segment of the topbar in
-;;   place — the only topbar field that ever changes mid-combat (see
-;;   gc_redraw_topbar_gold's own comment for why this is a targeted
-;;   redraw, not a call to game_combat_draw_topbar).
+;;   negative), then redraws the topbar. Used to be a hand-rolled "just the
+;;   GOLD field" redraw (game_combat_draw_topbar's OLD text-buffer
+;;   implementation corrupted the whole row if called a second time
+;;   mid-fight) — the icon+small-digit-font rewrite draws every field
+;;   through the same erase-then-redraw pattern gc_draw_status_icon already
+;;   uses safely on every HUD refresh, so a plain full redraw is fine now.
 ;;   Input: gc_steal_amount
 ;;   Modified: AF, BC, DE, HL
 gc_apply_steal_gold:
@@ -338,45 +349,7 @@ gc_apply_steal_gold:
     ld hl, #0                          ;; can't steal more gold than the player has
 gasg_ok:
     ld (run_gold), hl
-    jp gc_redraw_topbar_gold
-
-;;-----------------------------------------------------------------
-;; gc_redraw_topbar_gold (internal)
-;;   Redraws just the "GOLD:n" segment of the topbar in place. Deliberately
-;;   NOT a call to game_combat_draw_topbar: that function rebuilds its
-;;   whole multi-segment row (GOLD/LVL/STEP/DECK, DE-threaded through
-;;   several sys_text_str_copy/gc_word2asc/gc_num2asc calls) into gc_top_
-;;   buf and was written assuming it only ever runs once, at combat entry
-;;   (see its own doc comment) — calling it a second time mid-fight (from
-;;   here, the first time anything makes gold change during combat)
-;;   corrupted the whole row on screen (real bug hit in testing, root cause
-;;   not pinned down). Since LVL/STEP/DECK never change mid-fight anyway,
-;;   sidestepping the whole rebuild and only touching the GOLD field avoids
-;;   the bug AND is cheaper.
-;;   Modified: AF, BC, DE, HL
-gc_redraw_topbar_gold:
-    ld b, #2                           ;; same row/column as game_combat_
-    ld c, #2                           ;; draw_topbar's own "GOLD:" position
-    ld d, #9
-    ld e, #18                          ;; "GOLD:" (10 bytes) + up to 4
-    call gc_erase_row                  ;; digits (8 bytes) — safe margin
-
-    ld hl, #gc_top_s_gold
-    ld de, #gc_hud_buf                 ;; small scratch, not gc_top_buf —
-    call sys_text_str_copy             ;; keeps this fully independent of
-    ld hl, (run_gold)                  ;; game_combat_draw_topbar's own state
-    call gc_word2asc
-    xor a
-    ld (de), a
-
-    ld b, #2
-    ld c, #2
-    ld de, #0xC000
-    call cpct_getScreenPtr_asm
-    ex de, hl
-    ld hl, #gc_hud_buf
-    ld c, #0
-    jp sys_text_draw_string
+    jp game_combat_draw_topbar
 
 ;;-----------------------------------------------------------------
 ;; gc_shuffle_deck (internal)
@@ -1558,6 +1531,15 @@ gcce_finish_anim:
     call gc_hit_anim_tick
     jr gcce_finish_anim
 gcce_anim_done:
+    ;; The flash animation's own finish step (gc_hit_anim_tick's ghat_flash_
+    ;; phase) unconditionally calls game_combat_draw_actors to "blink back
+    ;; on" once its timer expires — including for an enemy that died from
+    ;; THIS exact hit, repainting the corpse gc_erase_dead_enemies (called
+    ;; by the caller, before this) already erased. Re-erase here, now that
+    ;; the animation has fully drained, so nothing can un-erase it after
+    ;; this point (user-reported: dead enemy still visible under PLAYER
+    ;; WINS).
+    call gc_erase_dead_enemies
 
     ld a, (ec_state+ec_life)
     or a
@@ -1577,15 +1559,104 @@ gcce_victory:
     ld a, #1
     ld (combat_over), a
     ld hl, #gc_over_s_victory
-    jr gcce_show
+    ld a, #GC_OVER_PEN_WIN
+    jp gc_show_end_banner
 gcce_defeat:
     ld a, #1
     ld (combat_over), a
     ld hl, #gc_over_s_defeat
-gcce_show:
-    jp sys_messages_show              ;; left on screen — app.s waits for a
-                                       ;; key then redraws the map/a fresh
-                                       ;; run, no need to sys_messages_close
+    ld a, #GC_OVER_PEN_LOSE
+    jp gc_show_end_banner
+
+;; Fixed geometry, wide enough for "PRESS ANY KEY TO CONTINUE" (26 chars)
+;; on its own second line — dedicated to this one banner (not sys_messages_
+;; show, still used as-is by the single-line abandon-combat Y/N dialog,
+;; game_combat_esc_pressed, which doesn't want a second line or a per-
+;; outcome colour).
+GC_OVER_BOX_W = 60             ;; 26*2 + 8 padding bytes
+GC_OVER_BOX_H = 32
+GC_OVER_BOX_X = (80-GC_OVER_BOX_W)/2
+GC_OVER_BOX_Y = 80
+GC_OVER_PEN_WIN  = 11          ;; PALETTE0 pen 11 = firmware 18 = Bright Green
+GC_OVER_PEN_LOSE = 4           ;; PALETTE0 pen 4  = firmware 6  = Bright Red
+
+;;-----------------------------------------------------------------
+;; gc_show_end_banner (internal)
+;;   Draws a 2-line bordered banner: HL's title, then "PRESS ANY KEY TO
+;;   CONTINUE" — both centred — filled in A (a PALETTE0 pen). Left on
+;;   screen same as the old sys_messages_show call this replaces: app.s
+;;   waits for a key then does a full redraw (map/fresh run), no close.
+;;   Input: HL = title string, A = fill pen
+;;   Modified: AF, BC, DE, HL
+gc_show_end_banner:
+    ld (gc_over_title_ptr), hl
+
+    ld h, a
+    ld l, a
+    call sys_render_pen_solid_byte
+    ld a, l
+    ld (gc_over_fill_pattern), a
+
+    ld h, #MSG_BORDER_PEN
+    ld l, #MSG_BORDER_PEN
+    call sys_render_pen_solid_byte
+    ld a, l
+    ld (gc_over_border_pattern), a
+
+    ld b, #GC_OVER_BOX_Y
+    ld c, #GC_OVER_BOX_X
+    ld de, #0xC000
+    call cpct_getScreenPtr_asm
+    ex de, hl
+    ld c, #GC_OVER_BOX_W
+    ld b, #(GC_OVER_BOX_H+1)   ;; +1: sys_render_draw_box's own "inc b" puts
+                                ;; its border one row past the given height
+                                ;; (see sys/messages.s's own comment on this)
+    ld a, (gc_over_fill_pattern)
+    call cpct_drawSolidBox_asm
+
+    ld b, #GC_OVER_BOX_Y
+    ld c, #GC_OVER_BOX_X
+    ld de, #0xC000
+    call cpct_getScreenPtr_asm
+    ex de, hl
+    ld c, #GC_OVER_BOX_W
+    ld b, #GC_OVER_BOX_H
+    ld a, (gc_over_border_pattern)
+    ld l, #0                   ;; border only — fill already done above
+    call sys_render_draw_box
+
+    ld hl, (gc_over_title_ptr)
+    call sys_text_str_length
+    add a, a
+    ld b, a
+    ld a, #80
+    sub b
+    srl a
+    ld c, a
+    ld b, #(GC_OVER_BOX_Y+6)
+    ld de, #0xC000
+    call cpct_getScreenPtr_asm
+    ex de, hl
+    ld hl, (gc_over_title_ptr)
+    ld c, #0
+    call sys_text_draw_string
+
+    ld hl, #gc_over_s_hint
+    call sys_text_str_length
+    add a, a
+    ld b, a
+    ld a, #80
+    sub b
+    srl a
+    ld c, a
+    ld b, #(GC_OVER_BOX_Y+19)
+    ld de, #0xC000
+    call cpct_getScreenPtr_asm
+    ex de, hl
+    ld hl, #gc_over_s_hint
+    ld c, #0
+    jp sys_text_draw_string
 
 ;;-----------------------------------------------------------------
 ;;
@@ -1747,26 +1818,114 @@ gw_digit_write:
 gw_started: .db 0
 gw_count:   .db 0
 
+;; Top status bar layout (assets/topbar_icons.png: 0=heart 1=coin 2=stairs
+;; 3=card, user-authored order). Heart+coin sit left, tight against each
+;; other; stairs and card are pinned at FIXED x so the gap between coin and
+;; stairs stays reserved for a future potion display, per user direction —
+;; only heart/coin/their numbers use a running cursor (gc_tb_x).
+TOPBAR_Y            = 2    ;; icon top — nothing else lives above
+                             ;; COMBAT_ARROW_Y (18)
+TOPBAR_NUM_Y         = 4    ;; small-digit font is 5px vs the icon's 8px —
+                             ;; +2 roughly centres it against the icon
+TOPBAR_ICON_NUM_GAP  = 1    ;; bytes, icon -> its own number
+TOPBAR_SEG_GAP       = 4    ;; bytes, life segment -> coin icon
+TOPBAR_STAIRS_X      = 50   ;; fixed — reserves the coin..stairs gap for a
+                             ;; future potion display (worst case life+gold
+                             ;; both hit max digit width and still end
+                             ;; around x=36, leaving a real gap)
+TOPBAR_CARD_X        = 70
+TOPBAR_PEN           = 15   ;; white, same convention as gc_draw_status_icon
+
 ;;-----------------------------------------------------------------
 ;; game_combat_draw_topbar
-;;   "GOLD:n LVL:n STEP:n/n" — one line at the very top of the combat
-;;   screen. Nothing here changes during a fight, so this is only ever
-;;   called once, at combat entry (app.s), not redrawn per frame.
+;;   Heart+life/maxlife, coin+gold, stairs+level/step, card+deck count —
+;;   see the TOPBAR_* constants above for layout. Safe to call repeatedly
+;;   (unlike the old text-buffer version this replaced): every field is
+;;   drawn through gc_draw_small_number16 or gc_draw_status_icon's own
+;;   opaque-icon/masked-digit pattern, both already erase-before-redraw.
 ;;   Modified: AF, BC, DE, HL
 game_combat_draw_topbar::
-    ld hl, #gc_top_s_gold
-    ld de, #gc_top_buf
-    call sys_text_str_copy
+    ld a, #TOPBAR_Y
+    ld b, a
+    ld c, #2
+    ld de, #0xC000
+    call cpct_getScreenPtr_asm
+    ex de, hl
+    ld hl, #(_s_topbar_icons_0+TOPBAR_ICON_LIFE*S_TOPBAR_ICONS_WIDTH*S_TOPBAR_ICONS_HEIGHT)
+    ld c, #S_TOPBAR_ICONS_WIDTH
+    ld b, #S_TOPBAR_ICONS_HEIGHT
+    call cpct_drawSprite_asm
+
+    ld a, #(2+S_TOPBAR_ICONS_WIDTH+TOPBAR_ICON_NUM_GAP)
+    ld c, a
+    ld b, #TOPBAR_NUM_Y
+    ld a, (pc_state+pc_life)
+    ld l, a
+    ld h, #0
+    ld d, #TOPBAR_PEN
+    call gc_draw_small_number16     ;; c = x after the last digit
+
+    ld b, #TOPBAR_NUM_Y
+    ld a, #10                        ;; frame 10 = the new '/' character
+                                      ;; added to assets/small_numbers.png
+    call gc_tb_draw_glyph             ;; c = x + S_SMALL_NUMBERS_WIDTH already
+
+    ld b, #TOPBAR_NUM_Y
+    ld a, (pc_state+pc_max_life)
+    ld l, a
+    ld h, #0
+    ld d, #TOPBAR_PEN
+    call gc_draw_small_number16
+
+    ld a, c
+    add a, #TOPBAR_SEG_GAP
+    ld (gc_tb_x), a
+
+    ld a, #TOPBAR_Y
+    ld b, a
+    ld a, (gc_tb_x)
+    ld c, a
+    ld de, #0xC000
+    call cpct_getScreenPtr_asm
+    ex de, hl
+    ld hl, #(_s_topbar_icons_0+TOPBAR_ICON_GOLD*S_TOPBAR_ICONS_WIDTH*S_TOPBAR_ICONS_HEIGHT)
+    ld c, #S_TOPBAR_ICONS_WIDTH
+    ld b, #S_TOPBAR_ICONS_HEIGHT
+    call cpct_drawSprite_asm
+
+    ld a, (gc_tb_x)
+    add a, #(S_TOPBAR_ICONS_WIDTH+TOPBAR_ICON_NUM_GAP)
+    ld c, a
+    ld b, #TOPBAR_NUM_Y
     ld hl, (run_gold)
-    call gc_word2asc
+    ld d, #TOPBAR_PEN
+    call gc_draw_small_number16
 
-    ld hl, #gc_top_s_lvl
-    call sys_text_str_copy
+    ld a, #TOPBAR_STAIRS_X
+    ld b, #TOPBAR_Y
+    ld c, a
+    ld de, #0xC000
+    call cpct_getScreenPtr_asm
+    ex de, hl
+    ld hl, #(_s_topbar_icons_0+TOPBAR_ICON_STEP*S_TOPBAR_ICONS_WIDTH*S_TOPBAR_ICONS_HEIGHT)
+    ld c, #S_TOPBAR_ICONS_WIDTH
+    ld b, #S_TOPBAR_ICONS_HEIGHT
+    call cpct_drawSprite_asm
+
+    ld a, #(TOPBAR_STAIRS_X+S_TOPBAR_ICONS_WIDTH+TOPBAR_ICON_NUM_GAP)
+    ld c, a
+    ld b, #TOPBAR_NUM_Y
     ld a, (run_level)
-    call gc_num2asc
+    ld l, a
+    ld h, #0
+    ld d, #TOPBAR_PEN
+    call gc_draw_small_number16
 
-    ld hl, #gc_top_s_step
-    call sys_text_str_copy
+    ld b, #TOPBAR_NUM_Y
+    ld a, #10                        ;; '/'
+    call gc_tb_draw_glyph             ;; c = x + S_SMALL_NUMBERS_WIDTH already
+
+    ld b, #TOPBAR_NUM_Y
     ;; game_map_cursor_step only advances on WIN (game_map_confirm_move,
     ;; called from app.s's gau_combat_over), not at combat entry — reading
     ;; it here showed the PREVIOUS fight's step for the whole current one
@@ -1783,29 +1942,179 @@ gdtb_step0:
     xor a
 gdtb_step_1based:
     inc a                              ;; 0-based internally, show 1-based
-    call gc_num2asc
+    ld l, a
+    ld h, #0
+    ld d, #TOPBAR_PEN
+    call gc_draw_small_number16
 
-    ld hl, #gc_top_s_slash
-    call sys_text_str_copy
-    ld a, #MAP_STEPS
-    call gc_num2asc
-
-    ld hl, #gc_top_s_deck
-    call sys_text_str_copy
-    ld a, (run_deck_count)
-    call gc_num2asc
-
-    xor a
-    ld (de), a
-
-    ld b, #2                           ;; y=2px, top of the screen — nothing
-    ld c, #2                           ;; else lives above COMBAT_ARROW_Y (18)
+    ld a, #TOPBAR_CARD_X
+    ld b, #TOPBAR_Y
+    ld c, a
     ld de, #0xC000
     call cpct_getScreenPtr_asm
     ex de, hl
-    ld hl, #gc_top_buf
-    ld c, #0
-    jp sys_text_draw_string
+    ld hl, #(_s_topbar_icons_0+TOPBAR_ICON_DECK*S_TOPBAR_ICONS_WIDTH*S_TOPBAR_ICONS_HEIGHT)
+    ld c, #S_TOPBAR_ICONS_WIDTH
+    ld b, #S_TOPBAR_ICONS_HEIGHT
+    call cpct_drawSprite_asm
+
+    ld a, #(TOPBAR_CARD_X+S_TOPBAR_ICONS_WIDTH+TOPBAR_ICON_NUM_GAP)
+    ld c, a
+    ld b, #TOPBAR_NUM_Y
+    ld a, (run_deck_count)
+    ld l, a
+    ld h, #0
+    ld d, #TOPBAR_PEN
+    jp gc_draw_small_number16
+
+;;-----------------------------------------------------------------
+;; gc_draw_small_number16 (internal)
+;;   Draws HL (0-9999) with the small-digit font, leading zeros suppressed
+;;   (same convention as gc_word2asc), left to right from (C,B). Erases its
+;;   own footprint first (up to 4 digits) so a shrinking value never
+;;   leaves a stale digit behind.
+;;   Input: HL = value, B = y, C = x, D = colour
+;;   Output: C = x just past the last digit drawn
+;;   Modified: AF, BC, DE, HL
+gc_draw_small_number16:
+    push hl
+    ld a, b
+    ld (gc_tb_y), a
+    ld a, c
+    ld (gc_tb_x), a
+    ld a, d
+    ld (gc_tb_pen), a
+    ld d, #S_SMALL_NUMBERS_HEIGHT
+    ld e, #8                          ;; up to 4 digits, S_SMALL_NUMBERS_
+                                       ;; WIDTH(2) each
+    call gc_erase_row
+    pop hl
+
+    ;; PHASE 1: extract all 4 digits into gc_tb_digits first, pure
+    ;; arithmetic, no drawing — gdsn_count never calls anything that
+    ;; touches HL, so the running remainder survives the whole chain. A
+    ;; first version of this interleaved "extract one digit, draw it"
+    ;; instead, and the draw step (cpct_getScreenPtr_asm +
+    ;; sys_text_draw_small_char_number, both "Modified: ...HL...") clobbered
+    ;; HL out from under the NEXT digit's extraction — real bug hit in
+    ;; testing: the units digit ('0' in "50") silently vanished, since by
+    ;; the time `ld a,l` ran, L no longer held the true remainder.
+    ld bc, #1000
+    call gdsn_count
+    ld (gc_tb_digits+0), a
+    ld bc, #100
+    call gdsn_count
+    ld (gc_tb_digits+1), a
+    ld bc, #10
+    call gdsn_count
+    ld (gc_tb_digits+2), a
+    ld a, l
+    ld (gc_tb_digits+3), a            ;; units — always kept, even if 0
+
+    ;; PHASE 2: draw left to right from the first nonzero digit (leading
+    ;; zeros suppressed, matching gc_word2asc's convention), always
+    ;; through to the units digit. Plain fallthrough cascade — simpler and
+    ;; harder to get wrong than a generic loop for a fixed 4 digits.
+    ld a, (gc_tb_digits+0)
+    or a
+    jr nz, gdsn_from_d0
+    ld a, (gc_tb_digits+1)
+    or a
+    jr nz, gdsn_from_d1
+    ld a, (gc_tb_digits+2)
+    or a
+    jr nz, gdsn_from_d2
+    jr gdsn_from_d3
+gdsn_from_d0:
+    ld a, (gc_tb_digits+0)
+    call gdsn_draw_digit
+gdsn_from_d1:
+    ld a, (gc_tb_digits+1)
+    call gdsn_draw_digit
+gdsn_from_d2:
+    ld a, (gc_tb_digits+2)
+    call gdsn_draw_digit
+gdsn_from_d3:
+    ld a, (gc_tb_digits+3)
+    call gdsn_draw_digit
+
+    ld a, (gc_tb_x)
+    ld c, a
+    ret
+
+;; gdsn_count (internal): counts how many times BC divides out of HL via
+;; repeated subtraction (same technique as gw_digit above) — pure
+;; arithmetic, no drawing. Input: HL = remaining value, BC = divisor.
+;; Output: HL = remainder, A = count (the digit). Modified: AF, BC, HL
+gdsn_count:
+    push bc
+    xor a
+    ld (gc_tb_count), a
+gdsn_count_loop:
+    or a
+    sbc hl, bc
+    jr c, gdsn_count_restore
+    ld a, (gc_tb_count)
+    inc a
+    ld (gc_tb_count), a
+    jr gdsn_count_loop
+gdsn_count_restore:
+    add hl, bc
+    pop bc
+    ld a, (gc_tb_count)
+    ret
+
+;; gdsn_draw_digit (internal): Input: A = digit (0-9). Draws at (gc_tb_x,
+;; gc_tb_y) in gc_tb_pen, then advances gc_tb_x by one digit-width.
+;; Modified: AF, BC, DE, HL
+gdsn_draw_digit:
+    push af                           ;; stash the digit across the address calc
+    ld a, (gc_tb_y)
+    ld b, a
+    ld a, (gc_tb_x)
+    ld c, a
+    ld de, #0xC000
+    call cpct_getScreenPtr_asm
+    ex de, hl                         ;; de = dst
+    ld a, (gc_tb_pen)
+    ld b, a                           ;; b = colour, only safe to set NOW —
+                                       ;; cpct_getScreenPtr_asm needed b=y
+    pop af                            ;; a = digit
+    call sys_text_draw_small_char_number
+    ld a, (gc_tb_x)
+    add a, #S_SMALL_NUMBERS_WIDTH
+    ld (gc_tb_x), a
+    ret
+
+;; gc_tb_draw_glyph (internal, topbar-only — distinct from combat.s's own
+;; gc_draw_small_digit_at below, different signature): Input: A = digit
+;; (0-9, or 10 for the '/' glyph), B = y, C = x. Draws at (C, B) in
+;; TOPBAR_PEN. Output: C = x + S_SMALL_NUMBERS_WIDTH (the caller's next
+;; cursor position — NOT left untouched: it must be computed and stashed
+;; in memory (gc_tb_next_x) BEFORE calling sys_text_draw_small_char_number,
+;; then reloaded into C right before this returns, because THAT function
+;; also clobbers BC (its own documented "Modified: AF, BC, DE, HL, IX") —
+;; a first attempt at this only preserved C across cpct_getScreenPtr_asm's
+;; own clobber and tail-jumped into sys_text_draw_small_char_number, so C
+;; came back garbage anyway, just corrupted by a different callee (real
+;; bug hit in testing: life-max and the step number both landed wrong).
+;; Modified: AF, BC, DE, HL
+gc_tb_draw_glyph:
+    push af                           ;; stash the digit across the address calc
+    ld a, c
+    add a, #S_SMALL_NUMBERS_WIDTH
+    ld (gc_tb_next_x), a              ;; compute+stash the advance NOW, before
+                                       ;; b/c get clobbered by anything below
+    ld de, #0xC000
+    call cpct_getScreenPtr_asm        ;; still uses the ORIGINAL live b=y,c=x
+    ex de, hl                         ;; de = dst
+    ld b, #TOPBAR_PEN
+    pop af                            ;; a = digit, restored
+    call sys_text_draw_small_char_number  ;; also clobbers bc — NOT a tail
+                                           ;; call, so we can fix c up after
+    ld a, (gc_tb_next_x)
+    ld c, a
+    ret
 
 ;;-----------------------------------------------------------------
 ;; gc_draw_status_icon (internal)
@@ -2461,6 +2770,8 @@ gcps_no_draw:
                                            ;; not a single-target attack
     call gc_erase_dead_enemies
     call game_combat_draw_hud
+    call game_combat_draw_topbar      ;; life/gold shown there too now — keep
+                                       ;; it in sync with every HUD refresh
 
     call gc_check_end
     ld a, (combat_over)
@@ -2497,6 +2808,7 @@ gc_run_enemy_turn:
                                        ;; next turn starts (game_combat_end_
                                        ;; turn's post-draw redraws all)
     call game_combat_draw_hud         ;; show slot 0's action before pausing
+    call game_combat_draw_topbar      ;; keep the topbar's life/gold in sync
 
     ld a, (pc_state+pc_life)
     or a
@@ -2525,7 +2837,8 @@ gret_slot1:
     call gc_run_one_enemy_turn
     ld c, #ENEMY_PAIR_X1
     call gc_erase_intention_icon      ;; already acted: clear its icon
-    jp game_combat_draw_hud            ;; show slot 1's action too
+    call game_combat_draw_hud          ;; show slot 1's action too
+    jp game_combat_draw_topbar         ;; keep the topbar's life/gold in sync
 
 ;;-----------------------------------------------------------------
 ;; gc_erase_intention_slot0 / gc_erase_intention_icon (internal)
@@ -3111,6 +3424,7 @@ game_combat_end_turn::
     call game_combat_draw_piles
     call game_combat_draw_intention   ;; turn_index just advanced: show the new upcoming move
     call game_combat_draw_hud
+    call game_combat_draw_topbar      ;; keep the topbar's life/gold in sync
 
     ld hl, #gc_turn_s_player
     jp gc_show_banner

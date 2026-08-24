@@ -33,5 +33,8 @@ extern const u8 s_small_numbers_08[2 * 5];
 #define S_SMALL_NUMBERS_09_W 2
 #define S_SMALL_NUMBERS_09_H 5
 extern const u8 s_small_numbers_09[2 * 5];
+#define S_SMALL_NUMBERS_10_W 2
+#define S_SMALL_NUMBERS_10_H 5
+extern const u8 s_small_numbers_10[2 * 5];
 
 #endif

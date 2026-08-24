@@ -90,3 +90,12 @@ const u8 s_small_numbers_09[2 * 5] = {
 	0x00, 0xaa
 };
 
+// Tile s_small_numbers_10: 4x5 pixels, 2x5 bytes.
+const u8 s_small_numbers_10[2 * 5] = {
+	0x00, 0xaa,
+	0x55, 0x00,
+	0x55, 0x00,
+	0x55, 0x00,
+	0xaa, 0x00
+};
+

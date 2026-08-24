@@ -38,3 +38,17 @@ ICON_GOLD = 13
 ;; two-enemy encounters (see game/combat.s's combat_target_sel).
 S_ARROW_WIDTH  = 7
 S_ARROW_HEIGHT = 17
+
+;; assets/topbar_icons.png (user-authored, 4 frames, 6x8px each) — replaces
+;; game/combat.s's old text-label topbar ("GOLD:n LVL:n STEP:n/n DECK:n")
+;; with icon+number segments. Order given by the user: heart, coin, stairs,
+;; card. LVL is dropped (no icon assigned it, and it's always 1 until level
+;; progression exists — see CLAUDE.md's "what's not built") — the stairs
+;; icon covers map progress (STEP) instead, which is the more informative
+;; number while only one level is reachable.
+S_TOPBAR_ICONS_WIDTH  = 3   ;; bytes (6px, mode 0)
+S_TOPBAR_ICONS_HEIGHT = 8
+TOPBAR_ICON_LIFE = 0
+TOPBAR_ICON_GOLD = 1
+TOPBAR_ICON_STEP = 2
+TOPBAR_ICON_DECK = 3

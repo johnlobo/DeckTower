@@ -65,6 +65,7 @@ $(eval $(call IMG2SP, CONVERT         , assets/enemies.png , 16, 40, s_enemies, 
 $(eval $(call IMG2SP, CONVERT         , assets/small_numbers.png , 4, 5, s_small_numbers, ,))
 $(eval $(call IMG2SP, CONVERT         , assets/small_icons.png , 8, 10, s_small_icons, ,))
 $(eval $(call IMG2SP, CONVERT         , assets/arrow.png , 14, 17, s_arrow, ,))
+$(eval $(call IMG2SP, CONVERT         , assets/topbar_icons.png , 6, 8, s_topbar_icons, ,))
 
 ## Reused as-is from DeckHero (see /config/workspace/DeckHero/assets/{nodes,pipes}.png):
 ## nodes 0-4 = room-type icons, node 5 = boss icon (DeckTower repurposes it — DeckHero
