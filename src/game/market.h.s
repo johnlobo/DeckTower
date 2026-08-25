@@ -75,9 +75,8 @@ MARKET_PRICE_Y       = 90  ;; below the card art (40+S_CARDS_HEIGHT(41)=81) —
                              ;; card's own bottom edge and read as missing
                              ;; entirely (user-reported); +9px clears it
 MARKET_SOLD_Y         = 90 ;; same line, used instead of the price once bought
-MARKET_PRICE_PEN      = 8  ;; sys/text.s swap-colour index — 8 = Bright
-                             ;; Yellow (user direction: price text in
-                             ;; yellow, NOT a PALETTE0 firmware pen)
+MARKET_PRICE_PEN          = 8  ;; Bright Yellow (affordable)
+MARKET_PRICE_PEN_LOCKED   = 4  ;; Bright Red (unaffordable)
 
 MARKET_ARROW_ROW1_Y = 23   ;; MARKET_CARD_Y - S_ARROW_HEIGHT(17), sits right
                              ;; below MARKET_TITLE_Y's text (14+9=23) with

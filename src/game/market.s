@@ -343,8 +343,28 @@ mkt_draw_offer_slot:
     ld de, #0xC000
     call cpct_getScreenPtr_asm
     ex de, hl
-    ld hl, #mkt_price_buf
+
+    ;; pick colour: yellow if affordable, bright red if not
+    ld a, (mkt_pick_grid_i)
+    ld hl, #mkt_card_price
+    ld b, #0
+    ld c, a
+    add hl, bc
+    ld a, (hl)              ;; a = price
+    ld c, a                ;; c = price
+    ld hl, (run_gold)
+    ld b, #0
+    ld a, l
+    sub c
+    ld a, h
+    sbc a, b
+    jr nc, mdos_affordable
+    ld c, #MARKET_PRICE_PEN_LOCKED
+    jr mdos_draw_price
+mdos_affordable:
     ld c, #MARKET_PRICE_PEN
+mdos_draw_price:
+    ld hl, #mkt_price_buf
     jp sys_text_draw_string
 mdos_sold:
     ld a, (mkt_pick_tmp_x)
