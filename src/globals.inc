@@ -86,6 +86,7 @@
 .globl sys_render_drawSpriteMaskedAlignedColorizeM0_asm
 
 ;; sys/messages.s
+.globl sys_messages_init
 .globl sys_messages_show
 .globl sys_messages_close
 

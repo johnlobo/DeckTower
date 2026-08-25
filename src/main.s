@@ -80,12 +80,14 @@ transparency_table::
 _main::
    call sys_system_disable_firmware
 
-   call sys_mem_init
+    call sys_mem_init
 
-   ld c, #0
-   call cpct_setVideoMode_asm
+    ld c, #0
+    call cpct_setVideoMode_asm
 
-   call game_app_init
+    call sys_messages_init
+
+    call game_app_init
 
 loop:
    call game_app_update

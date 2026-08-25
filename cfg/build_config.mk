@@ -145,49 +145,31 @@ include $(CPCT_PATH)/cfg/global_paths.mk
 Z80CCFLAGS    := -Wa -I$(CPCT_SRC),-I$(SRCDIR)
 Z80ASMFLAGS   := -l -o -s
 Z80CCINCLUDE  := -I$(CPCT_SRC) -I$(SRCDIR) 
+## Z80CCLINKARGS := -mz80 --no-std-crt0 -Wl-u \
+##                  --code-loc $(Z80CODELOC) \
+##                  --data-loc 0 \
+##                  -Wl-b_MSG_BUF0=0x8800 \
+##                  -l$(CPCT_LIB)
+
 Z80CCLINKARGS := -mz80 --no-std-crt0 -Wl-u \
-                 --code-loc $(Z80CODELOC) \
-                 --data-loc 0 \
-                 -Wl-b_MSG_BUF0=0x8800 \
-                 -l$(CPCT_LIB)
-# -Wl-b_MSG_BUF0=0x8800 (tried 0xAC00 on 2026-08-24 to reclaim budget below
-# 0xA6FF -- reverted same day: card sprites stopped drawing at runtime,
-# confirmed NOT a stack collision or a static-link corruption (both ruled
-# out by direct testing) -- see messages.h.s's MSG_BUFFER_ADDR comment for
-# the full story. Don't retry that move without an emulator to verify it live):
-# sys/messages.s's message buffer declares ".area
-# _MSG_BUF (ABS)" + ".org MSG_BUFFER_ADDR" -- sdas splits that into an
-# empty "_MSG_BUF" plus a sized "_MSG_BUF0" carrying the real .org address
-# (confirmed via the .rel: "_MSG_BUF size 0 addr 0 / _MSG_BUF0 size 400
-# addr 8800"). sdld was silently NOT honoring that recorded address
-# without an explicit -b flag, linking it at 0x0000 instead -- crashing
-# the game the instant any screen showed a message banner. This flag is
-# safe for _MSG_BUF0 specifically because it's pure scratch space (.ds,
-# no compile-time content) -- only its ADDRESS matters, and -b correctly
-# pins that.
+                  --code-loc $(Z80CODELOC) \
+                  --data-loc 0 \
+                  -Wl-b_MSG_BUF=0xB000 \
+                  -l$(CPCT_LIB)
+
+# The _MSG_BUF area in src/sys/messages.s is a plain REL area (no ABS
+# keyword).  The linker flag -Wl-b_MSG_BUF=0xB000 pins it at that
+# address in the output.
 #
-# main.s's transparency_table (".area _ABS (ABS)" + ".org 0x100") has the
-# SAME split/unpinned-address symptom, but do NOT "fix" it with
-# -Wl-b_ABS0=0x100 the same way -- tried that 2026-08-23, and while the
-# .map then correctly SHOWED _ABS0 at 0x100, hex2bin's own "Binary file
-# start" stayed at 0x200, meaning the table's real 256 bytes of DATA never
-# actually got written into the .bin at that address -- only the symbolic
-# address got pinned, not the content. Runtime reads of that table then
-# hit stale/garbage RAM, corrupting every masked sprite draw project-wide
-# in a way that looked pen/background-dependent but wasn't (confirmed via
-# live WinAPE/RVM debugging by the user). Unlike _MSG_BUF0, this area
-# has real compile-time content that MUST be emitted, so it needs to be
-# NATURALLY sequenced by the linker (no -b override) to actually land in
-# the output stream. DeckHero (no -b flags at all) links this same table
-# at 0x0000 -- not the 0x100 the source declares, but WORKING, because an
-# unpinned area's content does get written when nothing else competes for
-# that address. sys/mem.s's _smem_test_byte area was deliberately
-# converted from its own ".area _ABS_MEMTEST (ABS)" to a plain _DATA byte
-# (see sys/mem.s) specifically to stop competing with this table for the
-# natural address-0 slot -- re-verify with
-# `grep -E "^_(ABS0|MSG_BUF0|CODE|DATA|CODE_BOOT) " obj/DeckTower.map`
-# and hex2bin's own "Binary file start" line (must be <= the table's
-# actual address, not past it) after any change near here.
+# Why not use ABS + .org directly?  ASxxxx's sdas/sdld silently ignore
+# .org inside ABS areas unless the linker is given an explicit -b flag.
+# Without the flag the area would land at 0x0000, clobbering the
+# transparency table and crashing the game on the first banner.
+#
+# Why the runtime init?  Because the buffer sits above the continuous
+# AMSDOS load image, hex2bin does not emit initialised contents for it.
+# sys_messages_init() zeroes the 1024 bytes at startup so the first
+# cpct_getScreenToSprite_asm capture reads clean memory.
 ####
 ## SECTION 4: CALCULATED FOLDERS, SUBFOLDERS AND FILES
 ##

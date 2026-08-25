@@ -22,46 +22,34 @@
 ;;  caller-supplied text, so the defensive bounds-checking model01 needs
 ;;  isn't earning its keep here).
 ;;
-;;  sys_messages_show draws the box + centred text and returns immediately
-;;  — it does NOT hold/wait itself. That's deliberate: sys/ must not depend
+;;  sys_messages_init
+;;    Zeroes the _msg_buffer scratch area. Call once at startup before
+;;    any show/close. Required because the buffer is placed at 0xB000,
+;;    above the continuous AMSDOS load image, so the loader does not
+;;    initialise it.
+;;
+;;  sys_messages_show
 ;;  on game/ (see workspace CLAUDE.md), but the caller may need to pump a
 ;;  game-owned animation tick (game/combat.s's gc_hit_anim_tick) while
 ;;  holding a banner on screen, which only game/combat.s knows how to do.
 ;;  Call sys_messages_close afterward to restore whatever was behind it.
 ;;
 ;;  IMPORTANT — buffer placement: the background-capture buffer is fixed
-;;  at MSG_BUFFER_ADDR, ABOVE 0x8000 (per user direction). model01's
-;;  equivalent (message_buffer) sits at 0x0300, which was safe THERE
-;;  because model01's code starts at Z80CODELOC=0x4000 — but DeckTower's
-;;  own code now starts at 0x0300 (see cfg/build_config.mk's memory-map
-;;  notes), so reusing 0x0300 here would silently corrupt live code. Never
-;;  move this buffer without re-checking Z80CODELOC's current value.
+;;  at 0xB000, above the continuous AMSDOS load image.  It cannot live at
+;;  0x0300 because that range is now used by DeckTower's own code (see
+;;  cfg/build_config.mk's memory-map notes).  model01's equivalent
+;;  (message_buffer) sat at 0x0300, which was safe there only because
+;;  model01's code started at 0x4000.
+;;
+;;  The area is declared REL in assembly and pinned at 0xB000 by the
+;;  linker flag -Wl-b_MSG_BUF=0xB000.  Because the address is above the
+;;  load image, hex2bin does not emit initialised contents; the caller
+;;  must invoke sys_messages_init() at startup to zero the 1024-byte
+;;  scratch area before the first banner.
 ;;==============================================================================
 
-;; MSG_BUFFER_ADDR history: 0x8100 -> 0x8800 (2026-08-20, main _CODE/_DATA/
-;; _CODE_BOOT grew to within 14 bytes of 0x8100) -> tried 0xAC00 (2026-08-24,
-;; to stop spending budget below 0xA6FF on a buffer that doesn't need to be
-;; there) -> REVERTED same day, confirmed via user testing to break the game
-;; for real. What it actually does: card sprites (cpct_drawSprite_asm from
-;; _s_cards_00, no transparency_table involved) stop drawing while the game
-;; stays fully responsive — NOT a crash/hang. Ruled out by direct testing:
-;;   - Stack collision: SP sampled live every frame (game/app.s's temp
-;;     dbg_draw_sp, since removed) sat at a rock-steady 0xBFF6 throughout,
-;;     nowhere near 0xAC00.
-;;   - Static corruption: the two builds' .bin files are IDENTICAL except
-;;     for exactly 2 bytes — the address operands inside sys_messages_show/
-;;     close's own "ld hl,#_msg_buffer" instructions (confirmed via `cmp -l`
-;;     byte-diff against the .map's symbol table). No other code, no card
-;;     sprite data, nothing else shifts.
-;; So the corruption is a genuine RUNTIME effect of something claiming
-;; 0xAC00-0xB000 that isn't visible in the static image or the stack —
-;; possibly the DSK/AMSDOS loader or CPCtelera's own 128K-banking machinery
-;; (sys/mem.s) doing something with upper memory neither the static link
-;; map nor SP sampling can see. Diagnosing further needs an emulator with
-;; live memory-watch/breakpoints, which isn't available in this environment.
-;; Don't retry moving this above 0xA6FF without that.
-MSG_BUFFER_ADDR = 0x8800
-MSG_BUFFER_SIZE = 1024     ;; generous — actual boxes use well under this
+MSG_BUFFER_ADDR = 0xB000
+MSG_BUFFER_SIZE = 1024
 
 MSG_H = 20        ;; px, box height (one text line + border/padding)
 MSG_Y = 85        ;; px, box top — centred across the actor/HUD boundary

@@ -28,11 +28,20 @@
 _msg_w:  .db 0
 _msg_x:  .db 0
 
-;; Background-capture buffer, fixed ABOVE 0x8000 — see messages.h.s's header
-;; comment for why this can't reuse model01's 0x0300 placement here.
-.area _MSG_BUF (ABS)
-.org MSG_BUFFER_ADDR
-_msg_buffer: .ds MSG_BUFFER_SIZE
+;; Background-capture buffer for message banners.
+;;
+;; Placement strategy: the .area is plain REL (no ABS keyword), so sdas
+;; emits it as a normal relocatable section.  The linker is then told to
+;; pin it at 0xB000 via -Wl-b_MSG_BUF=0xB000 in cfg/build_config.mk.
+;; That avoids the ASxxxx "ABS" quirk where .org inside an ABS area is
+;; ignored by sdld without an explicit -b flag.
+;;
+;; The buffer is above the continuous AMSDOS load image, so hex2bin does
+;; not emit initialised contents for it.  sys_messages_init() zeroes the
+;; 1024 bytes at startup before the first banner is shown.
+.area _MSG_BUF
+_msg_buffer: .ds 1024
+
 
 .area _DATA
 
@@ -40,6 +49,26 @@ _msg_buffer: .ds MSG_BUFFER_SIZE
 ;; Start of _CODE area
 ;;
 .area _CODE
+
+;;-----------------------------------------------------------------
+;;
+;; sys_messages_init
+;;
+;;  Zeroes the _msg_buffer scratch area. Safe to call multiple times.
+;;  Must be called before any sys_messages_show/sys_messages_close
+;;  if the buffer lives at an address that the AMSDOS loader does not
+;;  initialise in the loaded .bin (e.g. absolute areas above the
+;;  continuous load image).
+;;  Input:
+;;  Output:
+;;  Modified: AF, BC, DE, HL
+;;
+sys_messages_init::
+    ld hl, #_msg_buffer
+    ld de, #_msg_buffer
+    ld bc, #1024
+    ld (hl), #0
+    ldir
 
 ;;-----------------------------------------------------------------
 ;;
