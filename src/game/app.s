@@ -12,7 +12,7 @@
 
 .area _DATA
 
-_game_version_string: .asciz " DECKTOWER V.189"
+_game_version_string: .asciz " DECKTOWER V.194"
 
 ;; 0 = map screen, 1 = combat screen. Space on the map switches to combat
 ;; (TEMP: always the same placeholder fight — no map->combat wiring per node
@@ -252,12 +252,12 @@ gau_common:
 gau_boot_prompt:
    call sys_render_clear_front_buffer
 
-   call game_app_draw_version       ;; version only ever shown here now —
+    call game_app_draw_version       ;; version only ever shown here now —
                                      ;; was redrawn every frame on the map
                                      ;; screen too, per user direction that's
                                      ;; gone now
 
-   ld hl, #gab_s_loaded
+    ld hl, #gab_s_loaded
    call sys_text_str_length
    add a, a
    ld b, a

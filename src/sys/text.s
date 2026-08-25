@@ -22,12 +22,8 @@
 ;; DeckTower yet. Add them back the same way (copy from model01) once a screen
 ;; actually needs to print numbers.
 ;;
-;; sys_text_draw_char recolors glyphs via a palette swap-color trick — 11
-;; colours available (dark red/pen3 dropped, looked wrong on screen — see
-;; git history for its byte values if ever worth revisiting), VERIFIED
-;; correct against DeckTower's actual PALETTE0
-;; (2026-08-20, on-screen colour test). See the comment above _swapColors
-;; below for the exact mechanism and how to add more colours.
+;; sys_text_draw_char recolors glyphs via a 4-pattern Mode 0 swap
+;; (0c/sc/cc/c0). Shadow mix is Pen 14 (Blue). See _swapColors.
 
 .module text_manager
 
@@ -151,10 +147,8 @@ sys_text_draw_char::
     push de
     push bc
     push hl
-    ld l, a
     sla a
-    sla a       ;; multiply color by 5 to get correct color index
-    add a, l
+    sla a       ;; color * 4 (one byte per font pattern: 0c, sc, cc, c0)
     ld hl, #_swapColors
     add_hl_a
     push hl
@@ -168,16 +162,14 @@ sys_text_draw_char::
     ld de, #_char_buffer
 _std_loop:
     ld a, (hl)
-    cp #0x55
+    cp #0x55                    ;; 0c
     jr z, _std_first_byte
-    cp #0xee
+    cp #0xBF                    ;; sc — Pen 14 (Blue) + 15
     jr z, _std_second_byte
-    cp #0xdd
+    cp #0xff                    ;; cc
     jr z, _std_third_byte
-    cp #0xff
+    cp #0xaa                    ;; c0
     jr z, _std_forth_byte
-    cp #0xaa
-    jr z, _std_fifth_byte
     jr _std_continue
 _std_first_byte:
     ld a, 0(ix)
@@ -190,9 +182,6 @@ _std_third_byte:
     jr _std_modified_byte
 _std_forth_byte:
     ld a, 3(ix)
-    jr _std_modified_byte
-_std_fifth_byte:
-    ld a, 4(ix)
 _std_modified_byte:
 _std_continue:
     ld (de), a
@@ -209,40 +198,29 @@ _std_continue:
     call cpct_drawSpriteMaskedAlignedTable_asm
     ret
 
-;; VERIFIED against DeckTower's actual PALETTE0 (2026-08-20, on-screen colour
-;; test in game/app.s's boot prompt, all 6 original entries confirmed
-;; correct). Reverse-engineered exact mechanism: the font glyphs are
-;; antialiased — each byte encodes 2 sub-pixels (X=pixelA, Y=pixelB) via
-;; Mode 0's bit-interleave (X = bit7,bit3,bit5,bit1 as a 4-bit value; Y =
-;; bit6,bit2,bit4,bit0), and the 5 marker bytes decode to (X,Y) pairs of
-;; (0,15) (15,3) (3,15) (15,15) (15,0) — i.e. some sub-pixels are the "ink"
-;; (pen 15/white) and get recoloured, others (0, 3) are a FIXED antialiasing
-;; accent that never changes regardless of target colour. Each row below
-;; simply replaces every 15-component with that row's target pen and
-;; re-encodes — see the git history for the derivation script if new rows
-;; are ever needed again. Row order = colour index (0-10) passed to
-;; sys_text_draw_string's C parameter; target pen numbers are DeckTower's
-;; own PALETTE0 slots (0-indexed), not firmware colour codes -- so a row's
-;; VISIBLE colour tracks whatever firmware colour PALETTE0 currently
-;; assigns to that pen slot, and goes stale the moment PALETTE0 changes
-;; (as it did 2026-08-21, matching a reference image's JASC-PAL swatch —
-;; see g_palette0.c). Names below are re-verified for the CURRENT palette;
-;; if PALETTE0 changes again, re-check every row's name here too, don't
-;; assume the encoding still means what the label says.
+;; Mode 0: 2 pixels/byte. Font only contains 0c, sc, cc, c0 (c=pen15).
+;; Shadow mix is Pen 14 (Blue, FW1). sc source = encode(14,15) = 0x7F.
+;; Each row: encode(0,t), encode(14,t), encode(t,t), encode(t,0).
 _swapColors:
-    .db 0x55, 0xee, 0xdd, 0xff, 0xaa   ;; 0: White          (pen15, firmware26 Bright White)
-    .db 0x14, 0x6c, 0x9c, 0x3c, 0x28   ;; 1: Magenta        (pen6,  firmware4  Magenta -- real
-                                       ;;    purple/morado, used for card names)
-    .db 0x50, 0xe4, 0xd8, 0xF0, 0xA0   ;; 2: Orange         (pen5,  firmware15 Orange)
-    .db 0x04, 0x4c, 0x8c, 0x0c, 0x08   ;; 3: Bright Blue    (pen2,  firmware2  Bright Blue)
-    .db 0x10, 0x64, 0x98, 0x30, 0x20   ;; 4: Bright Red     (pen4,  firmware6  Bright Red)
-    .db 0x45, 0xce, 0xcd, 0xcf, 0x8a   ;; 5: Bright Green   (pen11, firmware18 Bright Green)
-    .db 0x41, 0xc6, 0xc9, 0xc3, 0x82   ;; 6: Yellow         (pen9,  firmware12 Yellow -- used
-                                       ;;    for upgraded-card names)
-    .db 0x05, 0x4e, 0x8d, 0x0f, 0x0a   ;; 7: Green          (pen10, firmware9  Green)
-    .db 0x01, 0x46, 0x89, 0x03, 0x02   ;; 8: Bright Yellow  (pen8,  firmware24 Bright Yellow)
-    .db 0x11, 0x66, 0x99, 0x33, 0x22   ;; 9: Bright Cyan    (pen12, firmware20 Bright Cyan)
-    .db 0x51, 0xe6, 0xd9, 0xf3, 0xa2   ;; 10: Sky Blue      (pen13, firmware11 Sky Blue)
+    .db 0x55, 0xBF, 0xFF, 0xAA   ;; 0: White          (pen15)
+    .db 0x14, 0x3D, 0x3C, 0x28   ;; 1: Magenta        (pen6)
+    .db 0x50, 0xB5, 0xF0, 0xA0   ;; 2: Orange         (pen5)
+    .db 0x04, 0x1D, 0x0C, 0x08   ;; 3: Bright Blue    (pen2)
+    .db 0x10, 0x35, 0x30, 0x20   ;; 4: Bright Red     (pen4)
+    .db 0x45, 0x9F, 0xCF, 0x8A   ;; 5: Bright Green   (pen11)
+    .db 0x41, 0x97, 0xC3, 0x82   ;; 6: Yellow         (pen9)
+    .db 0x05, 0x1F, 0x0F, 0x0A   ;; 7: Green          (pen10)
+    .db 0x01, 0x17, 0x03, 0x02   ;; 8: Bright Yellow  (pen8)
+    .db 0x11, 0x37, 0x33, 0x22   ;; 9: Bright Cyan    (pen12)
+    .db 0x51, 0xB7, 0xF3, 0xA2   ;; 10: Sky Blue      (pen13)
+    .db 0x00, 0x15, 0x00, 0x00   ;; 11: Black         (pen0)
+    .db 0x40, 0x95, 0xC0, 0x80   ;; 12: White         (pen1)
+    .db 0x44, 0x9D, 0xCC, 0x88   ;; 13: Red           (pen3)
+    .db 0x54, 0xBD, 0xFC, 0xA8   ;; 14: Pink          (pen7)
+    ;; pen14 (Blue, FW1) deliberately has no row — that's the fixed shadow
+    ;; ink baked into every OTHER row instead (see the "Shadow mix" comment
+    ;; above), not a selectable foreground colour. Every PALETTE0 pen is now
+    ;; covered except that one.
 _char_buffer:: .db 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
 
 ;;-----------------------------------------------------------------

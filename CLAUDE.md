@@ -22,9 +22,9 @@ cpct_rvm -as -f       # macOS
 
 `CPCT_PATH` env var must point to the CPCtelera engine install.
 
-**Version bump + remote sync (user's workflow):**
-- After any significant change, bump `_game_version_string` in `src/game/app.s` (currently ` DECKTOWER V.189`).
-- Then run `./code-server-compile.sh` — it does `make recode` and copies the resulting `DeckTower.dsk` to `../../www/gamez` for the remote emulator the user tests with.
+**Version bump + remote sync (do this unprompted after every significant change):**
+- Bump `_game_version_string` in `src/game/app.s` (currently ` DECKTOWER V.190`).
+- Run `./code-server-compile.sh` — `make recode` and copy `DeckTower.dsk` to `../../www/gamez`. Do not wait to be asked.
 
 **No `.cdt` target.** `cfg/build_config.mk` deliberately drops `$(CDT)` from `TARGET` — the engine's `cpc2cdt` tool has a header-detection heuristic that misfires on some DeckTower binaries (false-positive AMSDOS/PLUS3DOS header match by checksum coincidence → `ERROR: short read while reading PLUS3DOS header`, aborting the whole build including DSK/SNA). This is a bug in `cfg/modules/cdtman.mk` (missing `-m cpcraw` on the `cpc2cdt` invocation), not in DeckTower's code — don't try to "fix" it by changing our Z80. DSK/SNA are unaffected and are what the emulator scripts actually load.
 
