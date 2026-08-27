@@ -71,24 +71,35 @@ $(eval $(call IMG2SP, CONVERT_PALETTE , $(PALETTE0), g_palette0 ))
 $(eval $(call IMG2SP, CONVERT         , assets/nodes.png , 12, 12, s_nodes, ,))
 $(eval $(call IMG2SP, CONVERT         , assets/pipes.png , 12, 12, s_pipes, ,))
 $(eval $(call IMG2SP, CONVERT         , assets/font_chars_0.png , 4, 432, s_font_0, ,))
-$(eval $(call IMG2SP, CONVERT         , assets/cards.png , 16, 41, s_cards, ,))
+$(eval $(call IMG2SP, CONVERT         , assets/cards.png , 16, 42, s_cards, ,))
 $(eval $(call IMG2SP, CONVERT         , assets/player.png , 16, 40, s_player, ,))
 $(eval $(call IMG2SP, CONVERT         , assets/enemies.png , 16, 40, s_enemies, ,))
 $(eval $(call IMG2SP, CONVERT         , assets/small_numbers.png , 4, 5, s_small_numbers, ,))
 $(eval $(call IMG2SP, CONVERT         , assets/small_icons.png , 8, 10, s_small_icons, ,))
 $(eval $(call IMG2SP, CONVERT         , assets/arrow.png , 14, 17, s_arrow, ,))
 $(eval $(call IMG2SP, CONVERT         , assets/topbar_icons.png , 6, 8, s_topbar_icons, ,))
+$(eval $(call IMG2SP, CONVERT         , assets/rest.png , 38, 31, s_rest, ,))
+$(eval $(call IMG2SP, CONVERT         , assets/market.png , 32, 41, s_market, ,))
 
 ## Reused as-is from DeckHero (see /config/workspace/DeckHero/assets/{nodes,pipes}.png):
 ## nodes 0-4 = room-type icons, node 5 = boss icon (DeckTower repurposes it — DeckHero
 ## used it as a path-marker breadcrumb, which DeckTower's map screen doesn't draw yet).
 ## pipes 0-6 = straight/corner connector tiles between map nodes, unused in DeckHero.
 ##
-## cards.png (user-authored placeholders): 28 frames, 16x41px each, order matches
-## game/cards_data.s's ids exactly — 0-2 = starter deck (Slash/Guard/Charge),
-## 3-16 = common, 17-24 = uncommon, 25-27 = rare (see design/cards.md's
-## approved 25-card pool). Frame index == card id directly — no translation
-## table needed (see gc_card_sprite_frame's removal note in cards_data.s).
+## cards.png (user-authored placeholders): 29 frames, 16x42px each (last row is a
+## 1px shadow line), order matches game/cards_data.s's ids exactly — 0-2 = starter
+## deck (Slash/Guard/Charge), 3-16 = common, 17-24 = uncommon, 25-27 = rare (see
+## design/cards.md's approved 25-card pool), frame 28 unused/spare. Frame index ==
+## card id directly — no translation table needed (see gc_card_sprite_frame's
+## removal note in cards_data.s).
+##
+## rest.png (user-authored, 2 frames, 38x31px each): frame 0 = heal icon, frame 1 =
+## card-upgrade icon, shown below each REST_STATE_CHOICE option (game/rest.s).
+##
+## market.png (user-authored, 2 frames, 32x41px each): frame 0 = exit/leave icon
+## (reused below REWARD screen's SKIP option too, game/reward.s), frame 1 = remove
+## card icon, shown below the MARKET_STATE_BROWSE screen's LEAVE/REMOVE CARD options
+## (game/market.s).
 ##
 ## No more sprites yet — add further IMG2SP eval calls here as enemies get art.
 ## See design/enemies.md for the remaining catalog to draw.

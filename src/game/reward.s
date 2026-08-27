@@ -21,6 +21,8 @@
 .include "game/combat.h.s"       ;; S_CARDS_WIDTH/HEIGHT, S_ARROW_WIDTH/HEIGHT
 .include "game/cards_data.h.s"   ;; CARD_ID_MASK
 .include "game/map.h.s"          ;; NODE_ELITE/NODE_BOSS
+.include "game/market.h.s"       ;; S_MARKET_WIDTH/HEIGHT — SKIP reuses
+                                  ;; market.png's exit icon (_s_market_0)
 .include "globals.inc"
 
 ;;
@@ -33,7 +35,8 @@ reward_sel::     .db 0
 reward_gold_awarded: .dw 0
 reward_input_locked: .db 0
 
-reward_s_title: .asciz "CHOOSE A CARD"
+reward_s_title:    .asciz "REWARD"
+reward_s_subtitle: .asciz "CHOOSE A CARD"
 reward_s_gold:  .asciz "GOLD FOUND: "
 reward_s_hint:  .asciz "SPACE: CONFIRM"
 reward_s_skip:  .asciz "SKIP"
@@ -143,13 +146,20 @@ grs_check_ok:
 ;;   selected card's description, and the key hint.
 ;;   Modified: AF, BC, DE, HL
 game_reward_draw_all:
+    ld hl, #reward_s_title
+    call sys_text_str_length
+    add a, a
+    ld b, a
+    ld a, #80
+    sub b
+    srl a
+    ld c, a
     ld b, #REWARD_TITLE_Y
-    ld c, #2
     ld de, #0xC000
     call cpct_getScreenPtr_asm
     ex de, hl
     ld hl, #reward_s_title
-    ld c, #0
+    ld c, #REWARD_TITLE_PEN          ;; Sky Blue, per user direction
     call sys_text_draw_string
 
     ld hl, #reward_s_gold
@@ -168,6 +178,22 @@ game_reward_draw_all:
     ld c, #2                        ;; orange, matches the combat energy line
     call sys_text_draw_string
 
+    ld hl, #reward_s_subtitle
+    call sys_text_str_length
+    add a, a
+    ld b, a
+    ld a, #80
+    sub b
+    srl a
+    ld c, a
+    ld b, #REWARD_SUBTITLE_Y
+    ld de, #0xC000
+    call cpct_getScreenPtr_asm
+    ex de, hl
+    ld hl, #reward_s_subtitle
+    ld c, #0
+    call sys_text_draw_string
+
     ld a, (reward_card_ids)
     ld b, #REWARD_CARD_Y
     ld c, #REWARD_CARD_X0
@@ -181,7 +207,7 @@ game_reward_draw_all:
     ld c, #(REWARD_CARD_X0+REWARD_CARD_SPACING*2)
     call grd_draw_card
 
-    ld b, #(REWARD_CARD_Y+(S_CARDS_HEIGHT-9)/2)  ;; "SKIP" — 4th selectable
+    ld b, #REWARD_CARD_Y                          ;; "SKIP" — 4th selectable
     ld c, #(REWARD_CARD_X0+REWARD_CARD_SPACING*3) ;; option, text only, no
     ld de, #0xC000                                ;; card sprite, same
     call cpct_getScreenPtr_asm                    ;; spacing as the cards
@@ -189,6 +215,16 @@ game_reward_draw_all:
     ld hl, #reward_s_skip
     ld c, #0
     call sys_text_draw_string
+
+    ld b, #REWARD_SKIP_IMG_Y      ;; market.png frame 0 (exit icon), reused
+    ld c, #REWARD_SKIP_IMG_X      ;; here for SKIP per user direction
+    ld de, #0xC000
+    call cpct_getScreenPtr_asm
+    ex de, hl
+    ld hl, #_s_market_0
+    ld c, #S_MARKET_WIDTH
+    ld b, #S_MARKET_HEIGHT
+    call cpct_drawSprite_asm
 
     ld b, #REWARD_HINT_Y
     ld c, #2

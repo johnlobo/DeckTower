@@ -36,8 +36,6 @@ mkt_input_locked:     .db 0
 mkt_card_id:   .ds MARKET_OFFER_COUNT
 mkt_card_sold: .ds MARKET_OFFER_COUNT
 mkt_card_price: .ds MARKET_OFFER_COUNT
-mkt_remove_x:  .db 0    ;; centred-pair x positions for the row-2 labels,
-mkt_leave_x:   .db 0    ;; computed once at market_start (fixed strings)
 
 mkt_pick_idx:  .db 0     ;; grsi_/gcs_-style scratch for the distinct-pick loop
 mkt_pick_candidate: .db 0
@@ -165,8 +163,6 @@ mms_price_set:
     cp #MARKET_OFFER_COUNT
     jr nz, mms_pick_loop
 
-    call mkt_calc_row2_x
-
     xor a
     ld (mkt_sel), a
     ld (mkt_input_locked), a
@@ -187,37 +183,12 @@ mkt_str_width:
     ret
 
 ;;-----------------------------------------------------------------
-;; mkt_calc_row2_x (internal)
-;;   Centres "REMOVE CARD"/"LEAVE" as a pair (MARKET_ROW2_GAP bytes apart)
-;;   into mkt_remove_x/mkt_leave_x — same technique as event.s's
-;;   event_calc_option_x.
-;;   Modified: AF, BC, DE, HL
-mkt_calc_row2_x:
-    ld hl, #mkt_s_remove
-    call mkt_str_width
-    ld b, a
-    ld hl, #mkt_s_leave
-    call mkt_str_width
-    add a, b
-    add a, #MARKET_ROW2_GAP
-    ld b, a
-    ld a, #80
-    sub b
-    srl a
-    ld (mkt_remove_x), a
-
-    ld b, a
-    ld hl, #mkt_s_remove
-    call mkt_str_width
-    add a, b
-    add a, #MARKET_ROW2_GAP
-    ld (mkt_leave_x), a
-    ret
-
-;;-----------------------------------------------------------------
 ;; mkt_item_x (internal)
 ;;   Input: A = item index (0..MARKET_ITEM_COUNT-1)
-;;   Output: C = x (bytes) that item is drawn/pointed at
+;;   Output: C = x (bytes) the arrow points at for this item — for row-2
+;;   items this is the fixed arrow column (MARKET_OPTION_ARROW_X0/X1), NOT
+;;   the label's own x (labels are centred within their column separately,
+;;   see mkt_draw_row2)
 ;;   Modified: AF, BC
 mkt_item_x:
     cp #MARKET_OFFER_COUNT
@@ -246,12 +217,10 @@ mix_mul_done:
 mix_row2:
     cp #MARKET_ITEM_REMOVE
     jr nz, mix_leave
-    ld a, (mkt_remove_x)
-    ld c, a
+    ld c, #MARKET_OPTION_ARROW_X0
     ret
 mix_leave:
-    ld a, (mkt_leave_x)
-    ld c, a
+    ld c, #MARKET_OPTION_ARROW_X1
     ret
 
 ;;-----------------------------------------------------------------
@@ -379,11 +348,20 @@ mdos_sold:
 
 ;;-----------------------------------------------------------------
 ;; mkt_draw_row2 (internal)
-;;   Draws "REMOVE CARD" and "LEAVE" at their pre-computed centred-pair
-;;   positions (mkt_remove_x/mkt_leave_x, see mkt_calc_row2_x).
+;;   Draws "REMOVE CARD"/"LEAVE" centred in their own fixed column
+;;   (MARKET_OPTION_COL0_X/COL1_X — same two-column layout as rest.s's
+;;   HEAL/UPGRADE CARD), then the matching icon (market.png) below each
+;;   label: frame 1 (remove-card icon) under REMOVE CARD, frame 0
+;;   (exit icon) under LEAVE.
 ;;   Modified: AF, BC, DE, HL
 mkt_draw_row2:
-    ld a, (mkt_remove_x)
+    ld hl, #mkt_s_remove
+    call mkt_str_width
+    ld b, a
+    ld a, #MARKET_OPTION_COL_W
+    sub b
+    srl a
+    add a, #MARKET_OPTION_COL0_X
     ld c, a
     ld b, #MARKET_ROW2_Y
     ld de, #0xC000
@@ -393,7 +371,13 @@ mkt_draw_row2:
     ld c, #0
     call sys_text_draw_string
 
-    ld a, (mkt_leave_x)
+    ld hl, #mkt_s_leave
+    call mkt_str_width
+    ld b, a
+    ld a, #MARKET_OPTION_COL_W
+    sub b
+    srl a
+    add a, #MARKET_OPTION_COL1_X
     ld c, a
     ld b, #MARKET_ROW2_Y
     ld de, #0xC000
@@ -401,7 +385,27 @@ mkt_draw_row2:
     ex de, hl
     ld hl, #mkt_s_leave
     ld c, #0
-    jp sys_text_draw_string
+    call sys_text_draw_string
+
+    ld b, #MARKET_OPTION_IMG_Y
+    ld c, #MARKET_OPTION_IMG_X0
+    ld de, #0xC000
+    call cpct_getScreenPtr_asm
+    ex de, hl
+    ld hl, #_s_market_1
+    ld c, #S_MARKET_WIDTH
+    ld b, #S_MARKET_HEIGHT
+    call cpct_drawSprite_asm
+
+    ld b, #MARKET_OPTION_IMG_Y
+    ld c, #MARKET_OPTION_IMG_X1
+    ld de, #0xC000
+    call cpct_getScreenPtr_asm
+    ex de, hl
+    ld hl, #_s_market_0
+    ld c, #S_MARKET_WIDTH
+    ld b, #S_MARKET_HEIGHT
+    jp cpct_drawSprite_asm
 
 ;;-----------------------------------------------------------------
 ;; mkt_draw_arrow (internal)

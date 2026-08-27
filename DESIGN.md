@@ -106,3 +106,5 @@ Estado: **en definición**. Este documento se va completando en vivo durante la 
 ## Pendiente de definir
 
 - Formato exacto de datos de save (estructura de bytes en disco) — pendiente de fase técnica de implementación
+
+

@@ -1577,7 +1577,7 @@ GC_OVER_BOX_W = 60             ;; 26*2 + 8 padding bytes
 GC_OVER_BOX_H = 32
 GC_OVER_BOX_X = (80-GC_OVER_BOX_W)/2
 GC_OVER_BOX_Y = 80
-GC_OVER_PEN_WIN  = 11          ;; PALETTE0 pen 11 = firmware 18 = Bright Green
+GC_OVER_PEN_WIN  = 10          ;; PALETTE0 pen 10 = firmware 9 = Green (darker than Bright Green, per user direction)
 GC_OVER_PEN_LOSE = 4           ;; PALETTE0 pen 4  = firmware 6  = Bright Red
 
 ;;-----------------------------------------------------------------

@@ -60,14 +60,34 @@ REST_STATE_NOTICE  = 4
 REST_HEAL_NUM   = 3     ;; heal = max_life * REST_HEAL_NUM / REST_HEAL_DEN
 REST_HEAL_DEN   = 10    ;; (StS-style 30%, rounded down)
 
-REST_TITLE_Y    = 8     ;; matches reward.h.s's REWARD_TITLE_Y layout
-REST_LIFE_Y     = 18    ;; "LIFE: n/max", visible on every rest sub-screen
-                          ;; (topbar itself only shows gold/level/step/deck)
-REST_ARROW_Y    = 41    ;; matches REWARD_ARROW_Y — just above the options
-REST_OPTION_Y   = 60    ;; both options on the SAME row (reward-style)
-REST_OPTION_X0  = 4
-REST_OPTION_SPACING = 40 ;; 2 options only, plenty of room for "UPGRADE CARD"
+REST_TITLE_Y    = 16    ;; lowered + centred + sky blue, per user direction
+REST_LIFE_Y     = 120   ;; "LIFE: n/max", moved below the option icons (was
+                          ;; near the top) — sits under the HEAL icon column,
+                          ;; per user direction (topbar itself only shows
+                          ;; gold/level/step/deck)
+REST_ARROW_Y    = 51    ;; lowered along with the options block below
+REST_OPTION_Y   = 70    ;; both options on the SAME row (reward-style)
 REST_HINT_Y     = 180
+
+;; Per user direction: each option's column (arrow/label/icon, rest.png) is
+;; centred as a unit, and the pair of columns is centred as a group on the
+;; 80-byte-wide screen — replaces the old arrow==label shared-left-edge
+;; layout, which stopped looking right once a wider icon was added below.
+S_REST_WIDTH  = 19   ;; bytes (38px, mode 0)
+S_REST_HEIGHT = 31   ;; px
+REST_OPTION_COL_W   = 24   ;; bytes — fits "UPGRADE CARD" (12 chars * 2B) and
+                             ;; S_REST_WIDTH(19), whichever content needs it
+REST_OPTION_COL_GAP = 8
+REST_OPTION_COL0_X  = 12   ;; (80-(2*REST_OPTION_COL_W+REST_OPTION_COL_GAP))/2
+REST_OPTION_COL1_X  = 44   ;; REST_OPTION_COL0_X+REST_OPTION_COL_W+REST_OPTION_COL_GAP
+REST_OPTION_IMG_Y   = 85   ;; just below the option label, lowered along with
+                             ;; the rest of the options block, per user direction
+REST_OPTION_IMG_X0  = 14   ;; REST_OPTION_COL0_X+(REST_OPTION_COL_W-S_REST_WIDTH)/2
+REST_OPTION_IMG_X1  = 46   ;; REST_OPTION_COL1_X+(REST_OPTION_COL_W-S_REST_WIDTH)/2
+REST_OPTION_ARROW_X0 = 20  ;; REST_OPTION_COL0_X+(REST_OPTION_COL_W-S_ARROW_WIDTH(7))/2
+REST_OPTION_ARROW_X1 = 52  ;; REST_OPTION_COL1_X+(REST_OPTION_COL_W-S_ARROW_WIDTH(7))/2
+REST_ARROW_ERASE_X  = REST_OPTION_ARROW_X0
+REST_ARROW_ERASE_W  = 39   ;; REST_OPTION_ARROW_X1-REST_OPTION_ARROW_X0+S_ARROW_WIDTH(7)
 
 REST_CARD_Y       = 60   ;; still used by the CONFIRM screen's card pair
 REST_CONFIRM_X0   = 20   ;; two cards side by side in the confirm screen
@@ -101,7 +121,7 @@ REST_PICK_CARD_Y0      = 14   ;; leaves 2-11 for the page label (only drawn
                                 ;; when there's more than one page) -- was 12,
                                 ;; bumped +2 so the row-0 box top (Y0-HPAD/2)
                                 ;; doesn't clip into the label's own rows
-REST_PICK_ROW_SPACING  = 49   ;; S_CARDS_HEIGHT(41) + box pad(4) + 4px gap
+REST_PICK_ROW_SPACING  = 50   ;; S_CARDS_HEIGHT(42) + box pad(4) + 4px gap
 REST_PICK_BOX_WPAD     = 2    ;; sys_render_draw_box's box is the card's own
 REST_PICK_BOX_HPAD     = 2    ;; size plus this much (matches map.s's node
                                 ;; selector proportions) -- was 6 then 4,

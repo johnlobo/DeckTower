@@ -70,7 +70,7 @@ MARKET_TITLE_PEN = 10      ;; sys/text.s swap-colour index — 10 = Sky Blue
 MARKET_CARD_Y       = 40
 MARKET_CARD_X0      = 4
 MARKET_CARD_SPACING = 18   ;; 4 cards: last at 4+3*18=58, +S_CARDS_WIDTH(8)=66<=80
-MARKET_PRICE_Y       = 90  ;; below the card art (40+S_CARDS_HEIGHT(41)=81) —
+MARKET_PRICE_Y       = 90  ;; below the card art (40+S_CARDS_HEIGHT(42)=82) —
                              ;; a plain +3px gap (84) sat right against the
                              ;; card's own bottom edge and read as missing
                              ;; entirely (user-reported); +9px clears it
@@ -81,14 +81,35 @@ MARKET_PRICE_PEN_LOCKED   = 4  ;; Bright Red (unaffordable)
 MARKET_ARROW_ROW1_Y = 23   ;; MARKET_CARD_Y - S_ARROW_HEIGHT(17), sits right
                              ;; below MARKET_TITLE_Y's text (14+9=23) with
                              ;; no overlap either side
-MARKET_ROW2_Y        = 140
-MARKET_ARROW_ROW2_Y  = 121
-MARKET_ROW2_GAP       = 10 ;; bytes between "REMOVE CARD" and "LEAVE",
-                             ;; same convention as event.h.s's EVENT_OPTION_GAP
 
-MARKET_DESC_Y   = 160      ;; selected card's "NAME: effect" (cards only)
-MARKET_MSG_Y    = 170      ;; transient notice ("NOT ENOUGH GOLD", ...)
-MARKET_HINT_Y   = 190
+;; Row 2 (REMOVE CARD / LEAVE): per user direction, each option's column
+;; (arrow/label/icon, market.png) is centred as a unit and the pair of
+;; columns is distributed across the full 80-byte screen width — same
+;; fixed two-column convention as rest.h.s's REST_OPTION_* (identical
+;; numbers, since it's the same 80-byte-wide screen split the same way).
+S_MARKET_WIDTH  = 16   ;; bytes (32px, mode 0)
+S_MARKET_HEIGHT = 41   ;; px
+MARKET_OPTION_COL_W    = 24
+MARKET_OPTION_COL_GAP  = 8
+MARKET_OPTION_COL0_X   = 12   ;; (80-(2*MARKET_OPTION_COL_W+MARKET_OPTION_COL_GAP))/2
+MARKET_OPTION_COL1_X   = 44   ;; MARKET_OPTION_COL0_X+MARKET_OPTION_COL_W+MARKET_OPTION_COL_GAP
+MARKET_OPTION_IMG_X0   = 16   ;; MARKET_OPTION_COL0_X+(MARKET_OPTION_COL_W-S_MARKET_WIDTH)/2
+MARKET_OPTION_IMG_X1   = 48   ;; MARKET_OPTION_COL1_X+(MARKET_OPTION_COL_W-S_MARKET_WIDTH)/2
+MARKET_OPTION_ARROW_X0 = 20   ;; MARKET_OPTION_COL0_X+(MARKET_OPTION_COL_W-S_ARROW_WIDTH(7))/2
+MARKET_OPTION_ARROW_X1 = 52   ;; MARKET_OPTION_COL1_X+(MARKET_OPTION_COL_W-S_ARROW_WIDTH(7))/2
+
+;; Vertical stack squeezed to fit market.png's 41px-tall icon below row 2
+;; within the 200px screen — DESC_Y moved up right after the price row
+;; (it's blank whenever row 2 is selected anyway) so it no longer sits
+;; in the icon's vertical band; MSG_Y/HINT_Y pushed below the icon.
+MARKET_ARROW_ROW2_Y  = 109
+MARKET_ROW2_Y        = 126   ;; both options on the SAME row (reward-style)
+MARKET_OPTION_IMG_Y  = 136   ;; just below the row-2 label, per user direction
+
+MARKET_DESC_Y   = 100      ;; selected card's "NAME: effect" (cards only) —
+                             ;; blank whenever a row-2 item is selected
+MARKET_MSG_Y    = 178      ;; transient notice ("NOT ENOUGH GOLD", ...)
+MARKET_HINT_Y   = 188
 
 ;; MARKET_STATE_REMOVE_PICKER: same grid convention as rest.h.s's
 ;; REST_STATE_PICKER, but indexing run_deck directly (cursor value IS the
@@ -100,7 +121,7 @@ MARKET_PICK_PAGE_SIZE    = MARKET_PICK_COLS*MARKET_PICK_ROWS_MAX  ;; = 18
 MARKET_PICK_X0           = 4
 MARKET_PICK_COL_SPACING  = 13
 MARKET_PICK_CARD_Y0      = 14
-MARKET_PICK_ROW_SPACING  = 49
+MARKET_PICK_ROW_SPACING  = 50   ;; S_CARDS_HEIGHT(42) + box pad(4) + 4px gap
 MARKET_PICK_BOX_WPAD     = 2
 MARKET_PICK_BOX_HPAD     = 2
 MARKET_PICK_PAGE_LABEL_Y = 2

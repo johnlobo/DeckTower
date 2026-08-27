@@ -75,7 +75,7 @@ COMBAT_MAX_ENEMIES = 3   ;; TECH.md: 1 for normal fights, up to 3 for elite/boss
 ;; right edge; the selected card is drawn last, on top, raised a few pixels).
 ;;------------------------------------------------------------------------------
 S_CARDS_WIDTH  = 8    ;; bytes (16px, mode 0)
-S_CARDS_HEIGHT = 41   ;; px
+S_CARDS_HEIGHT = 42   ;; px — 1px shadow line added at the bottom of the art
 
 ;;------------------------------------------------------------------------------
 ;; Real deck/draw/discard/exhaust piles. combat_deck is populated at the

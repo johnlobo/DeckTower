@@ -117,17 +117,33 @@ game_rest_start::
 rest_draw_choice:
     call rest_draw_life
 
+    ld hl, #rest_s_title
+    call sys_text_str_length
+    add a, a
+    ld b, a
+    ld a, #80
+    sub b
+    srl a
+    ld c, a
     ld b, #REST_TITLE_Y
-    ld c, #2
     ld de, #0xC000
     call cpct_getScreenPtr_asm
     ex de, hl
     ld hl, #rest_s_title
-    ld c, #0
+    ld c, #10         ;; sys/text.s swap-colour index 10 = Sky Blue (NOT a
+                       ;; raw PALETTE0 pen — see market.h.s's MARKET_TITLE_PEN)
     call sys_text_draw_string
 
+    ld hl, #rest_s_heal
+    call sys_text_str_length
+    add a, a
+    ld b, a
+    ld a, #REST_OPTION_COL_W
+    sub b
+    srl a
+    add a, #REST_OPTION_COL0_X
+    ld c, a
     ld b, #REST_OPTION_Y
-    ld c, #REST_OPTION_X0
     ld de, #0xC000
     call cpct_getScreenPtr_asm
     ex de, hl
@@ -135,14 +151,42 @@ rest_draw_choice:
     ld c, #0
     call sys_text_draw_string
 
+    ld hl, #rest_s_upgrade
+    call sys_text_str_length
+    add a, a
+    ld b, a
+    ld a, #REST_OPTION_COL_W
+    sub b
+    srl a
+    add a, #REST_OPTION_COL1_X
+    ld c, a
     ld b, #REST_OPTION_Y
-    ld c, #(REST_OPTION_X0+REST_OPTION_SPACING)
     ld de, #0xC000
     call cpct_getScreenPtr_asm
     ex de, hl
     ld hl, #rest_s_upgrade
     ld c, #0
     call sys_text_draw_string
+
+    ld b, #REST_OPTION_IMG_Y
+    ld c, #REST_OPTION_IMG_X0
+    ld de, #0xC000
+    call cpct_getScreenPtr_asm
+    ex de, hl
+    ld hl, #_s_rest_0
+    ld c, #S_REST_WIDTH
+    ld b, #S_REST_HEIGHT
+    call cpct_drawSprite_asm
+
+    ld b, #REST_OPTION_IMG_Y
+    ld c, #REST_OPTION_IMG_X1
+    ld de, #0xC000
+    call cpct_getScreenPtr_asm
+    ex de, hl
+    ld hl, #_s_rest_1
+    ld c, #S_REST_WIDTH
+    ld b, #S_REST_HEIGHT
+    call cpct_drawSprite_asm
 
     ld b, #REST_HINT_Y
     ld c, #2
@@ -163,17 +207,17 @@ rest_draw_choice:
 ;;   Modified: AF, BC, DE, HL
 rest_draw_selection_arrow:
     ld b, #REST_ARROW_Y
-    ld c, #REST_OPTION_X0
+    ld c, #REST_ARROW_ERASE_X
     ld d, #S_ARROW_HEIGHT
-    ld e, #(REST_OPTION_SPACING+S_ARROW_WIDTH)
+    ld e, #REST_ARROW_ERASE_W
     call gc_erase_row
 
     ld a, (rest_sel)
-    ld h, #REST_OPTION_SPACING
-    ld e, a
-    call sys_util_h_times_e
-    ld a, l
-    add a, #REST_OPTION_X0
+    or a
+    ld a, #REST_OPTION_ARROW_X0
+    jr z, rdsa_x_ready
+    ld a, #REST_OPTION_ARROW_X1
+rdsa_x_ready:
     ld c, a
     ld b, #REST_ARROW_Y
     ld de, #0xC000
@@ -186,9 +230,10 @@ rest_draw_selection_arrow:
 
 ;;-----------------------------------------------------------------
 ;; rest_draw_life (internal)
-;;   Draws "LIFE: n/max" at REST_LIFE_Y — the topbar itself only shows
-;;   gold/level/step/deck (game_combat_draw_topbar), so this is the only
-;;   place any rest sub-screen shows the player's current life.
+;;   Draws "LIFE: n/max" at REST_LIFE_Y, centred under the HEAL (life
+;;   recovery) icon column — the topbar itself only shows gold/level/
+;;   step/deck (game_combat_draw_topbar), so this is the only place any
+;;   rest sub-screen shows the player's current life.
 ;;   Modified: AF, BC, DE, HL
 rest_draw_life:
     ld hl, #rest_s_life_prefix
@@ -202,8 +247,16 @@ rest_draw_life:
     call gc_num2asc
     xor a
     ld (de), a
+    ld hl, #rest_buf
+    call sys_text_str_length
+    add a, a
+    ld b, a
+    ld a, #REST_OPTION_COL_W
+    sub b
+    srl a
+    add a, #REST_OPTION_COL0_X
+    ld c, a
     ld b, #REST_LIFE_Y
-    ld c, #2
     ld de, #0xC000
     call cpct_getScreenPtr_asm
     ex de, hl

@@ -33,14 +33,39 @@
 REWARD_POOL_START = 3    ;; game/cards_data.s: ids 0-2 are the starter deck
 REWARD_POOL_SIZE  = 25
 
-REWARD_CARD_Y    = 60    ;; px
 REWARD_CARD_X0   = 4     ;; bytes
 REWARD_CARD_SPACING = 20 ;; bytes between EACH of the 4 options (3 cards +
                           ;; SKIP) — same spacing for all 4, per user
                           ;; direction. Last slot (SKIP, index 3) sits at
                           ;; 4+60=64, fits an 8px-wide label under 80.
-REWARD_ARROW_Y   = 41    ;; px — just above the card row
-REWARD_TITLE_Y   = 8
-REWARD_GOLD_Y    = 18
-REWARD_DESC_Y    = 107   ;; just below the card row (60 + 41px tall + 6 gap)
+
+;; Full-page layout, top to bottom, per user direction: "REWARD" title
+;; (sky blue, centred) at the very top, then "GOLD FOUND: n", then a
+;; centred "CHOOSE A CARD" subtitle, then the card row (lowered to make
+;; room for the two new header lines above it).
+REWARD_TITLE_Y    = 8    ;; "REWARD"
+REWARD_TITLE_PEN  = 10   ;; sys/text.s swap-colour index — 10 = Sky Blue
+                          ;; (NOT a PALETTE0 firmware pen, see market.h.s)
+REWARD_GOLD_Y     = 20   ;; "GOLD FOUND: n"
+REWARD_SUBTITLE_Y = 30   ;; "CHOOSE A CARD", centred
+
+REWARD_CARD_Y    = 70    ;; px — lowered from 60 to fit the two header
+                          ;; lines above it
+REWARD_ARROW_Y   = 53    ;; px — just above the card row (REWARD_CARD_Y -
+                          ;; S_ARROW_HEIGHT(17), same zero-gap convention
+                          ;; as before)
+
+;; SKIP's text is now top-aligned at REWARD_CARD_Y — same height as the 3
+;; real cards' art — instead of vertically centred against the card row,
+;; per user direction ("misma altura skip y el grafico"), so its icon
+;; (market.png frame 0, the exit icon reused here) sits right below it in
+;; roughly the same vertical band as the card art.
+REWARD_SKIP_IMG_Y = 80   ;; REWARD_CARD_Y+9px text+1px gap
+REWARD_SKIP_IMG_X = 60   ;; centred under the SKIP text: skip_text_x(64) -
+                          ;; (S_MARKET_WIDTH(16)-skip_text_width(8))/2
+
+REWARD_DESC_Y    = 125   ;; below both the card row (70+42=112) and the
+                          ;; SKIP icon (80+41=121) — its own erase call
+                          ;; spans the full screen width, so it must clear
+                          ;; below whichever of the two is taller
 REWARD_HINT_Y    = 180

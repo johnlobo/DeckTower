@@ -185,6 +185,14 @@
 ;; assets (cards)
 .globl _s_cards_00
 
+;; assets (rest — 0=heal icon, 1=card-upgrade icon)
+.globl _s_rest_0
+.globl _s_rest_1
+
+;; assets (market — 0=exit/leave icon (also used by reward.s's SKIP), 1=remove-card icon)
+.globl _s_market_0
+.globl _s_market_1
+
 ;; assets (actors)
 .globl _s_player_0
 .globl _s_enemies_00
