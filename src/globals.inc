@@ -199,7 +199,9 @@
 
 ;; assets (actors)
 .globl _s_player_0
-.globl _s_enemies_00
+;; Level 1 enemy sprites — ZX7B pack (cfg/compression.mk), unpacked into
+;; combat.s's gc_enemy_gfx at fight start. See src/sys/compression.h.s.
+.globl _enemies_l1_pack_end
 
 ;; assets (HUD)
 .globl _s_small_numbers_00

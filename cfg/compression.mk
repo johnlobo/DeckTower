@@ -47,6 +47,16 @@ $(eval $(call PACKZX7B,market_pack,src/assets/sprites/))
 $(eval $(call ADD2PACK,rest_pack,src/assets/sprites/rest.bin))
 $(eval $(call PACKZX7B,rest_pack,src/assets/sprites/))
 
+## Level 1 enemy sprites: first 8 frames of enemies.bin (ids 0-7,
+## 320 bytes each = 2560) sliced off and ZX7B-packed. combat.s unpacks
+## _enemies_l1_pack into gc_enemy_gfx at fight start. Bump the slice
+## length here (and gc_enemy_gfx / GC_ENEMY_GFX_FRAMES in combat.h.s)
+## when level 2/3 rosters land.
+src/assets/sprites/enemies_l1.bin: src/assets/sprites/enemies.bin
+	@head -c 2560 $< > $@
+$(eval $(call ADD2PACK,enemies_l1_pack,src/assets/sprites/enemies_l1.bin))
+$(eval $(call PACKZX7B,enemies_l1_pack,src/assets/sprites/))
+
 
 
 

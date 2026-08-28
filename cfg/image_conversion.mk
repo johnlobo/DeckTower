@@ -73,7 +73,6 @@ $(eval $(call IMG2SP, CONVERT         , assets/pipes.png , 12, 12, s_pipes, ,))
 $(eval $(call IMG2SP, CONVERT         , assets/font_chars_0.png , 4, 432, s_font_0, ,))
 $(eval $(call IMG2SP, CONVERT         , assets/cards.png , 16, 42, s_cards, ,))
 $(eval $(call IMG2SP, CONVERT         , assets/player.png , 16, 40, s_player, ,))
-$(eval $(call IMG2SP, CONVERT         , assets/enemies.png , 16, 40, s_enemies, ,))
 $(eval $(call IMG2SP, CONVERT         , assets/small_numbers.png , 4, 5, s_small_numbers, ,))
 $(eval $(call IMG2SP, CONVERT         , assets/small_icons.png , 8, 10, s_small_icons, ,))
 $(eval $(call IMG2SP, CONVERT         , assets/arrow.png , 14, 17, s_arrow, ,))
@@ -85,6 +84,12 @@ $(eval $(call IMG2SP, CONVERT         , assets/topbar_icons.png , 6, 8, s_topbar
 $(eval $(call IMG2SP, SET_OUTPUT      , bin                ))
 $(eval $(call IMG2SP, CONVERT         , assets/rest.png , 38, 31, s_rest, ,))
 $(eval $(call IMG2SP, CONVERT         , assets/market.png , 32, 41, s_market, ,))
+## enemies.png: full 25-frame sheet -> one .bin (frames 00..24, 320B each).
+## cfg/compression.mk slices the first 8 (Level 1 roster, ids 0-7) and
+## ZX7B-packs them; combat.s unpacks that pack into gc_enemy_gfx once per
+## fight. The other 17 frames aren't linked at all until level progression
+## exists. Saves ~4.4KB of load image.
+$(eval $(call IMG2SP, CONVERT         , assets/enemies.png , 16, 40, s_enemies, ,))
 
 ## Reused as-is from DeckHero (see /config/workspace/DeckHero/assets/{nodes,pipes}.png):
 ## nodes 0-4 = room-type icons, node 5 = boss icon (DeckTower repurposes it — DeckHero

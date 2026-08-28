@@ -43,6 +43,12 @@ combat_discard::            .ds COMBAT_DECK_MAX
 combat_discard_count::       .db 0
 combat_exhaust::               .ds COMBAT_DECK_MAX
 combat_exhaust_count::          .db 0
+
+;; Decompressed Level 1 enemy sprite frames (_enemies_l1_pack, unpacked
+;; here once per fight by game_combat_init). gc_draw_enemy_sprite blits
+;; frame N from gc_enemy_gfx + N*S_ACTOR_WIDTH*S_ACTOR_HEIGHT — same
+;; linear layout the uncompressed _s_enemies_NN arrays used to have.
+gc_enemy_gfx: .ds GC_ENEMY_GFX_FRAMES * S_ACTOR_WIDTH * S_ACTOR_HEIGHT
 gc_shuffle_i: .db 0
 gc_shuffle_j:  .db 0
 gc_shuffle_tmp: .db 0
@@ -294,6 +300,13 @@ gci_boss:
     ld ix, #ec_state
     call gci_init_enemy_slot
 gci_enemy_done:
+
+    ;; Unpack the Level 1 enemy sprite pack into gc_enemy_gfx. Done once
+    ;; per fight (all 8 frames — cheap, ~1KB compressed) so gc_draw_enemy_
+    ;; sprite can index it exactly like the old uncompressed sheet.
+    ld hl, #_enemies_l1_pack_end
+    ld de, #gc_enemy_gfx + (GC_ENEMY_GFX_FRAMES * S_ACTOR_WIDTH * S_ACTOR_HEIGHT - 1)
+    call cpct_zx7b_decrunch_s_asm
 
     call game_run_copy_deck_to_combat ;; the player's REAL deck (game/run.s)
                                        ;; — no longer a hardcoded test deck
@@ -889,11 +902,8 @@ gc_draw_enemy_sprite:
     ld de, #0xC000
     call cpct_getScreenPtr_asm    ;; hl = addr (b=ENEMY_Y, c=x already set)
     ex de, hl                     ;; de = dst
-    ld hl, #_s_enemies_00              ;; img2tileset zero-pads the frame
-                                        ;; suffix to fit the total frame
-                                        ;; count's digit width — was "_0" at
-                                        ;; 4 frames, "_00" now at 25 (real
-                                        ;; gotcha hit going from 9 to 25)
+    ld hl, #gc_enemy_gfx               ;; decompressed frames, filled by
+                                        ;; game_combat_init (_enemies_l1_pack)
     ld a, (gc_stat_icon)
     ld bc, #(S_ACTOR_WIDTH*S_ACTOR_HEIGHT)
 gcdes_loop:

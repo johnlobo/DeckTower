@@ -231,6 +231,11 @@ COMBAT_HUD_Y  = 86   ;; px, badge row — just under the actor sprites (bottom=8
 ;;------------------------------------------------------------------------------
 S_ACTOR_WIDTH  = 8    ;; bytes (16px, mode 0)
 S_ACTOR_HEIGHT = 40   ;; px
+
+;; Enemy sprites are stored ZX7B-compressed (_enemies_l1_pack) and unpacked
+;; into gc_enemy_gfx (combat.s) at fight start. GC_ENEMY_GFX_FRAMES must
+;; match the slice length in cfg/compression.mk (head -c FRAMES*320).
+GC_ENEMY_GFX_FRAMES = 8   ;; Level 1 roster (ENEMIES_L1_COUNT)
 PLAYER_X = 12   ;; bytes (8px closer to centre than the original 8, per user direction)
 PLAYER_Y = 45   ;; px, below the HUD lines, above the card fan
 ENEMY_X  = 56   ;; bytes (8px closer to centre than the original 60) —
