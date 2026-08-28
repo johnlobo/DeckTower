@@ -78,6 +78,11 @@ $(eval $(call IMG2SP, CONVERT         , assets/small_numbers.png , 4, 5, s_small
 $(eval $(call IMG2SP, CONVERT         , assets/small_icons.png , 8, 10, s_small_icons, ,))
 $(eval $(call IMG2SP, CONVERT         , assets/arrow.png , 14, 17, s_arrow, ,))
 $(eval $(call IMG2SP, CONVERT         , assets/topbar_icons.png , 6, 8, s_topbar_icons, ,))
+## rest.png / market.png: emitted as raw .bin (both frames concatenated) +
+## .h/.h.s offset constants, NOT C arrays. cfg/compression.mk then ZX7B-packs
+## each .bin (market_pack, rest_pack); the games unpack at runtime into
+## _zx7_scratch (see src/sys/compression.h.s). Saves ~1.4KB of load image.
+$(eval $(call IMG2SP, SET_OUTPUT      , bin                ))
 $(eval $(call IMG2SP, CONVERT         , assets/rest.png , 38, 31, s_rest, ,))
 $(eval $(call IMG2SP, CONVERT         , assets/market.png , 32, 41, s_market, ,))
 

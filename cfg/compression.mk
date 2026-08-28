@@ -38,6 +38,15 @@
 #$(eval $(call ADD2PACK,mygraphics,gfx/background.bin))
 #$(eval $(call PACKZX7B,mygraphics,src/))
 
+## Menu-icon sprites, ZX7B-compressed (see src/sys/compression.h.s).
+## Each .bin (from cfg/image_conversion.mk's SET_OUTPUT bin) holds both
+## frames of one screen; PACKZX7B emits _market_pack / _rest_pack arrays
+## plus _<name>_pack_end (last compressed byte) into src/assets/sprites/.
+$(eval $(call ADD2PACK,market_pack,src/assets/sprites/market.bin))
+$(eval $(call PACKZX7B,market_pack,src/assets/sprites/))
+$(eval $(call ADD2PACK,rest_pack,src/assets/sprites/rest.bin))
+$(eval $(call PACKZX7B,rest_pack,src/assets/sprites/))
+
 
 
 

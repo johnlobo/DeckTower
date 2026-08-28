@@ -387,12 +387,18 @@ mkt_draw_row2:
     ld c, #0
     call sys_text_draw_string
 
+    ;; Unpack both market icons into _zx7_scratch: frame 0 at +0,
+    ;; frame 1 at + one frame's byte size. See src/sys/compression.h.s.
+    ld hl, #_market_pack_end
+    ld de, #(S_MARKET_WIDTH * S_MARKET_HEIGHT * 2)
+    call sys_compression_unpack
+
     ld b, #MARKET_OPTION_IMG_Y
     ld c, #MARKET_OPTION_IMG_X0
     ld de, #0xC000
     call cpct_getScreenPtr_asm
     ex de, hl
-    ld hl, #_s_market_1
+    ld hl, #_zx7_scratch + (S_MARKET_WIDTH * S_MARKET_HEIGHT)   ;; frame 1
     ld c, #S_MARKET_WIDTH
     ld b, #S_MARKET_HEIGHT
     call cpct_drawSprite_asm
@@ -402,7 +408,7 @@ mkt_draw_row2:
     ld de, #0xC000
     call cpct_getScreenPtr_asm
     ex de, hl
-    ld hl, #_s_market_0
+    ld hl, #_zx7_scratch                                        ;; frame 0
     ld c, #S_MARKET_WIDTH
     ld b, #S_MARKET_HEIGHT
     jp cpct_drawSprite_asm
