@@ -44,11 +44,12 @@ combat_discard_count::       .db 0
 combat_exhaust::               .ds COMBAT_DECK_MAX
 combat_exhaust_count::          .db 0
 
-;; Decompressed Level 1 enemy sprite frames (_enemies_l1_pack, unpacked
-;; here once per fight by game_combat_init). gc_draw_enemy_sprite blits
-;; frame N from gc_enemy_gfx + N*S_ACTOR_WIDTH*S_ACTOR_HEIGHT — same
-;; linear layout the uncompressed _s_enemies_NN arrays used to have.
-gc_enemy_gfx: .ds GC_ENEMY_GFX_FRAMES * S_ACTOR_WIDTH * S_ACTOR_HEIGHT
+;; Decompressed enemy sprites — one 320-byte slot per ec_state slot, filled
+;; by gci_init_enemy_slot (each enemy's own _enemy_<id>_pack). gc_draw_
+;; enemy_sprite blits slot N from gc_enemy_gfx + N*S_ACTOR_WIDTH*S_ACTOR_
+;; HEIGHT. Only the 2-3 enemies on screen are ever resident, never the
+;; whole roster.
+gc_enemy_gfx: .ds COMBAT_MAX_ENEMIES * S_ACTOR_WIDTH * S_ACTOR_HEIGHT
 gc_shuffle_i: .db 0
 gc_shuffle_j:  .db 0
 gc_shuffle_tmp: .db 0
@@ -267,9 +268,11 @@ gci_pick_b_retry:
     ld (combat_enemy_count), a
     ld a, (gci_pick_a)
     ld ix, #ec_state
+    ld c, #0
     call gci_init_enemy_slot
     ld a, (gci_pick_b)
     ld ix, #(ec_state+sizeof_ec)
+    ld c, #1
     call gci_init_enemy_slot
     jr gci_enemy_done
 
@@ -280,6 +283,7 @@ gci_normal_single:
     call sys_util_get_random_number
     add a, #ENEMY_L1_NORMAL_FIRST
     ld ix, #ec_state
+    ld c, #0
     call gci_init_enemy_slot
     jr gci_enemy_done
 
@@ -290,6 +294,7 @@ gci_elite:
     call sys_util_get_random_number
     add a, #ENEMY_L1_ELITE_FIRST
     ld ix, #ec_state
+    ld c, #0
     call gci_init_enemy_slot
     jr gci_enemy_done
 
@@ -298,15 +303,10 @@ gci_boss:
     ld (combat_enemy_count), a
     ld a, #ENEMY_L1_BOSS
     ld ix, #ec_state
+    ld c, #0
     call gci_init_enemy_slot
 gci_enemy_done:
-
-    ;; Unpack the Level 1 enemy sprite pack into gc_enemy_gfx. Done once
-    ;; per fight (all 8 frames — cheap, ~1KB compressed) so gc_draw_enemy_
-    ;; sprite can index it exactly like the old uncompressed sheet.
-    ld hl, #_enemies_l1_pack_end
-    ld de, #gc_enemy_gfx + (GC_ENEMY_GFX_FRAMES * S_ACTOR_WIDTH * S_ACTOR_HEIGHT - 1)
-    call cpct_zx7b_decrunch_s_asm
+    ;; enemy sprites are unpacked per slot by gci_init_enemy_slot above.
 
     call game_run_copy_deck_to_combat ;; the player's REAL deck (game/run.s)
                                        ;; — no longer a hardcoded test deck
@@ -322,10 +322,12 @@ gci_enemy_done:
 
 ;;-----------------------------------------------------------------
 ;; gci_init_enemy_slot (internal)
-;;   Sets one ec_state slot's enemy_id, resets its turn_index, and looks up
-;;   its life/max_life from gc_enemy_life (game/enemies_data.s).
-;;   Input: A = enemy id, IX = ec_state slot base (ec_state or ec_state+sizeof_ec)
-;;   Modified: AF, DE, HL
+;;   Sets one ec_state slot's enemy_id, resets its turn_index, looks up its
+;;   life/max_life from gc_enemy_life (game/enemies_data.s), and unpacks
+;;   its sprite frame into gc_enemy_gfx buffer slot C.
+;;   Input: A = enemy id, C = gc_enemy_gfx slot (0..COMBAT_MAX_ENEMIES-1),
+;;          IX = ec_state slot base (ec_state or ec_state+sizeof_ec)
+;;   Modified: AF, BC, DE, HL
 gci_init_enemy_slot:
     ld ec_enemy_id(ix), a
     xor a
@@ -338,7 +340,44 @@ gci_init_enemy_slot:
     ld a, (hl)
     ld ec_life(ix), a
     ld ec_max_life(ix), a
-    ret
+    ld b, ec_enemy_id(ix)             ;; B = enemy id
+    ld a, c                           ;; A = buffer slot
+    ;; fall through to gc_unpack_enemy (tail)
+
+;;-----------------------------------------------------------------
+;; gc_unpack_enemy (internal)
+;;   Decrunches enemy frame B into gc_enemy_gfx buffer slot A.
+;;   Input: A = slot (0..COMBAT_MAX_ENEMIES-1), B = enemy id
+;;   Modified: AF, BC, DE, HL
+gc_unpack_enemy:
+    ld hl, #gc_enemy_gfx + (S_ACTOR_WIDTH * S_ACTOR_HEIGHT - 1)
+    ld de, #(S_ACTOR_WIDTH * S_ACTOR_HEIGHT)
+gue_slot_loop:
+    or a
+    jr z, gue_slot_done
+    add hl, de
+    dec a
+    jr gue_slot_loop
+gue_slot_done:
+    ex de, hl                        ;; DE = dest_end (last byte of the slot)
+    ld a, b
+    add a, a                         ;; enemy id * 2 (word table)
+    ld hl, #gc_enemy_pack_end_tbl
+    ld c, a
+    ld b, #0
+    add hl, bc
+    ld a, (hl)
+    inc hl
+    ld h, (hl)
+    ld l, a                          ;; HL = _enemy_<id>_pack_end
+    jp cpct_zx7b_decrunch_s_asm      ;; DE = dest_end, HL = source_end
+
+;;-----------------------------------------------------------------
+;; gc_enemy_pack_end_tbl — last compressed byte of each enemy's ZX7B pack
+;; (cfg/compression.mk), indexed by enemy id. Extend for levels 2/3.
+gc_enemy_pack_end_tbl:
+    .dw _enemy_0_pack_end, _enemy_1_pack_end, _enemy_2_pack_end, _enemy_3_pack_end
+    .dw _enemy_4_pack_end, _enemy_5_pack_end, _enemy_6_pack_end, _enemy_7_pack_end
 
 ;;-----------------------------------------------------------------
 ;; gc_apply_steal_gold (internal)
@@ -870,7 +909,7 @@ game_combat_draw_actors::
     cp #2
     jr z, gcda_pair
 
-    ld a, (ec_state+ec_enemy_id)
+    xor a                         ;; slot 0
     ld c, #ENEMY_X
     jp gc_draw_enemy_sprite
 
@@ -881,20 +920,20 @@ gcda_pair:
     ld a, (ec_state+ec_life)
     or a
     jr z, gcda_pair_slot1
-    ld a, (ec_state+ec_enemy_id)
+    xor a                         ;; slot 0
     ld c, #ENEMY_PAIR_X0
     call gc_draw_enemy_sprite
 gcda_pair_slot1:
     ld a, (ec_state+sizeof_ec+ec_life)
     or a
     ret z
-    ld a, (ec_state+sizeof_ec+ec_enemy_id)
+    ld a, #1                      ;; slot 1
     ld c, #ENEMY_PAIR_X1
     jp gc_draw_enemy_sprite
 
 ;;-----------------------------------------------------------------
 ;; gc_draw_enemy_sprite (internal)
-;;   Input: A = sprite frame index (ec_enemy_id), C = x (bytes)
+;;   Input: A = gc_enemy_gfx slot (0/1), C = x (bytes)
 ;;   Modified: AF, BC, DE, HL
 gc_draw_enemy_sprite:
     ld (gc_stat_icon), a          ;; reuse scratch — not concurrently used
@@ -902,8 +941,7 @@ gc_draw_enemy_sprite:
     ld de, #0xC000
     call cpct_getScreenPtr_asm    ;; hl = addr (b=ENEMY_Y, c=x already set)
     ex de, hl                     ;; de = dst
-    ld hl, #gc_enemy_gfx               ;; decompressed frames, filled by
-                                        ;; game_combat_init (_enemies_l1_pack)
+    ld hl, #gc_enemy_gfx          ;; slot buffers, filled by gci_init_enemy_slot
     ld a, (gc_stat_icon)
     ld bc, #(S_ACTOR_WIDTH*S_ACTOR_HEIGHT)
 gcdes_loop:

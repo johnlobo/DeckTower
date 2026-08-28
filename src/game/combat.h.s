@@ -143,10 +143,9 @@ COMBAT_DESC_Y = 165   ;; px, below the card fan (bottom ~151px) — must clear i
 ;;   Modified: AF, BC, DE, HL
 
 ;; game_combat_draw_actors
-;;   Draws the placeholder player sprite (frame 0) and the placeholder enemy
-;;   sprite (frame = ec_state's enemy_id, slot 0 only). Static art, call once
-;;   after any full-screen clear (screen has no other reason to redraw these
-;;   yet — no hit animation this increment).
+;;   Draws the placeholder player sprite (frame 0) and each live enemy's
+;;   sprite from its gc_enemy_gfx slot (filled by gci_init_enemy_slot at
+;;   fight start). Called after any full-screen clear and on flash/un-flash.
 ;;   Modified: AF, BC, DE, HL
 
 ;; game_combat_hand_update
@@ -232,10 +231,11 @@ COMBAT_HUD_Y  = 86   ;; px, badge row — just under the actor sprites (bottom=8
 S_ACTOR_WIDTH  = 8    ;; bytes (16px, mode 0)
 S_ACTOR_HEIGHT = 40   ;; px
 
-;; Enemy sprites are stored ZX7B-compressed (_enemies_l1_pack) and unpacked
-;; into gc_enemy_gfx (combat.s) at fight start. GC_ENEMY_GFX_FRAMES must
-;; match the slice length in cfg/compression.mk (head -c FRAMES*320).
-GC_ENEMY_GFX_FRAMES = 8   ;; Level 1 roster (ENEMIES_L1_COUNT)
+;; Enemy sprites are stored ZX7B-compressed, one pack per frame
+;; (cfg/compression.mk). combat.s's gc_enemy_gfx holds only the frames for
+;; the enemies currently on screen (one 320-byte slot per ec_state slot),
+;; unpacked by gci_init_enemy_slot. gc_draw_enemy_sprite takes a SLOT
+;; index now, not an enemy id.
 PLAYER_X = 12   ;; bytes (8px closer to centre than the original 8, per user direction)
 PLAYER_Y = 45   ;; px, below the HUD lines, above the card fan
 ENEMY_X  = 56   ;; bytes (8px closer to centre than the original 60) —

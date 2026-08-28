@@ -85,10 +85,9 @@ $(eval $(call IMG2SP, SET_OUTPUT      , bin                ))
 $(eval $(call IMG2SP, CONVERT         , assets/rest.png , 38, 31, s_rest, ,))
 $(eval $(call IMG2SP, CONVERT         , assets/market.png , 32, 41, s_market, ,))
 ## enemies.png: full 25-frame sheet -> one .bin (frames 00..24, 320B each).
-## cfg/compression.mk slices the first 8 (Level 1 roster, ids 0-7) and
-## ZX7B-packs them; combat.s unpacks that pack into gc_enemy_gfx once per
-## fight. The other 17 frames aren't linked at all until level progression
-## exists. Saves ~4.4KB of load image.
+## cfg/compression.mk slices each Level 1 frame (ids 0-7) and ZX7B-packs it
+## individually; combat.s unpacks just the 1-2 on screen into gc_enemy_gfx.
+## The other 17 frames aren't linked at all until level progression exists.
 $(eval $(call IMG2SP, CONVERT         , assets/enemies.png , 16, 40, s_enemies, ,))
 
 ## Reused as-is from DeckHero (see /config/workspace/DeckHero/assets/{nodes,pipes}.png):
