@@ -1,6 +1,6 @@
 ;; File 'src/assets/sprites/enemy_5_pack.s' generated using cpct_pack
 ;; Compresor used:   zx7b
-;; Files compressed: [ 'src/assets/sprites/enemy_5.bin' ]
+;; Files compressed: [ 'obj/enemy_slices/enemy_5.bin' ]
 ;; Uncompressed:     320 bytes
 ;; Compressed:       120 bytes
 ;; Space saved:      200 bytes

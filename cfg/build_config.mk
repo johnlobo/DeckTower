@@ -154,24 +154,39 @@ Z80CCINCLUDE  := -I$(CPCT_SRC) -I$(SRCDIR)
 Z80CCLINKARGS := -mz80 --no-std-crt0 -Wl-u \
                   --code-loc $(Z80CODELOC) \
                   --data-loc 0 \
-                  -Wl-b_MSG_BUF=0xAC00 \
-                  -Wl-b_ZX7_BUF=0xB000 \
+                  -Wl-b_SCRATCH=0xAC00 \
+                  -Wl-b_ENEMY_BUF=0xB120 \
                   -l$(CPCT_LIB)
 
-# The _MSG_BUF area in src/sys/messages.s is a plain REL area (no ABS
-# keyword).  The linker flag -Wl-b_MSG_BUF=0xAC00 pins it at the first
-# byte above the AMSDOS reserved block, which runs 0xA700-0xABFF (0x500 =
-# 1280 bytes: drive/user vars, OPENIN/OPENOUT FCBs, the 512-byte sector
-# buffer at 0xA9B0, directory checksums — see CPCWiki "AMSDOS Memory Map").
-# _ZX7_BUF (sys/compression.s's shared sprite-pack unpack scratch, 1312
-# bytes) sits immediately above _MSG_BUF at 0xB000 (0xAC00 + MSG_BUF's
-# 1024 bytes).  Both together (2336 bytes) span 0xAC00-0xB51F.
+# Two plain REL scratch areas, pinned by the -Wl-b flags above, live in
+# the RAM just above the AMSDOS reserved block (0xA700-0xABFF: drive/user
+# vars, OPENIN/OPENOUT FCBs, the 512-byte sector buffer at 0xA9B0,
+# directory checksums — CPCWiki "AMSDOS Memory Map"):
+#
+#   _SCRATCH   0xAC00, 1312 bytes -> 0xB120  (src/sys/compression.s's
+#              _scratch_buf).  Shared by sys/messages.s's banner background
+#              capture (uses the first 1024) AND market/rest/reward sprite-
+#              pack unpacking (uses up to 1312).  Safe to share: those
+#              screens and combat's message banners are never live at the
+#              same time.
+#   _ENEMY_BUF 0xB120, 960 bytes  -> 0xB4E0  (src/game/combat.s's
+#              gc_enemy_gfx — the 2-3 on-screen enemies' decompressed
+#              sprite frames).  Disjoint from _SCRATCH, so a combat turn
+#              banner (which writes into _SCRATCH's first 1024) does not
+#              disturb the enemy frames.
+#
+#   *** HARD-CODED ADJACENT ADDRESSES. ***  _ENEMY_BUF starts at
+#   0xAC00 + 1312 = 0xB120.  If _SCRATCH ever grows past 1312 (a 3-icon
+#   market screen, a bigger message buffer), bump -Wl-b_ENEMY_BUF to
+#   match or the two silently overlap.  Stack (SP left by firmware
+#   ~0xBFF8) then has 0xB4E0..0xBFF8 ~= 2.8KB — unmeasured, watch it if
+#   more buffers get chained here.
 #
 # 0xAC00 was tried once before (commit 132c979) and failed at runtime
 # (card sprites stopped drawing); that attempt predated knowing the
 # AMSDOS block ends exactly at 0xABFF.  Retried on that basis and
-# emulator-verified from V.201 (market/rest/reward icons, card sprites,
-# message banners all OK).
+# emulator-verified from V.201 onward (market/rest/reward icons, card
+# sprites, enemy sprites, message banners all OK).
 #
 # Why not use ABS + .org directly?  ASxxxx's sdas/sdld silently ignore
 # .org inside ABS areas unless the linker is given an explicit -b flag.

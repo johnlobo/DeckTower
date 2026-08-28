@@ -23,10 +23,10 @@
 ;;  isn't earning its keep here).
 ;;
 ;;  sys_messages_init
-;;    Zeroes the _msg_buffer scratch area. Call once at startup before
-;;    any show/close. Required because the buffer is placed at 0xAC00,
-;;    above the continuous AMSDOS load image, so the loader does not
-;;    initialise it.
+;;    Zeroes the first 1024 bytes of the shared _scratch_buf. Call once at
+;;    startup before any show/close. Required because the buffer is at
+;;    0xAC00, above the continuous AMSDOS load image, so the loader does
+;;    not initialise it.
 ;;
 ;;  sys_messages_show
 ;;  on game/ (see workspace CLAUDE.md), but the caller may need to pump a
@@ -34,18 +34,17 @@
 ;;  holding a banner on screen, which only game/combat.s knows how to do.
 ;;  Call sys_messages_close afterward to restore whatever was behind it.
 ;;
-;;  IMPORTANT — buffer placement: the background-capture buffer is fixed
-;;  at 0xAC00, above the continuous AMSDOS load image.  It cannot live at
-;;  0x0300 because that range is now used by DeckTower's own code (see
-;;  cfg/build_config.mk's memory-map notes).  model01's equivalent
-;;  (message_buffer) sat at 0x0300, which was safe there only because
-;;  model01's code started at 0x4000.
-;;
-;;  The area is declared REL in assembly and pinned at 0xAC00 by the
-;;  linker flag -Wl-b_MSG_BUF=0xAC00.  Because the address is above the
-;;  load image, hex2bin does not emit initialised contents; the caller
-;;  must invoke sys_messages_init() at startup to zero the 1024-byte
-;;  scratch area before the first banner.
+;;  IMPORTANT — buffer placement: the background-capture buffer IS the
+;;  shared _scratch_buf, owned by sys/compression.s and pinned at 0xAC00
+;;  (-Wl-b_SCRATCH, cfg/build_config.mk), above the continuous AMSDOS load
+;;  image.  The banner capture only ever touches its first MSG_BUFFER_SIZE
+;;  (1024) bytes; sprite-pack unpacking (the other user of _scratch_buf)
+;;  never runs on the same screen as a banner.  It cannot live at 0x0300
+;;  (DeckTower's code is there — model01's equivalent sat at 0x0300 only
+;;  because model01's code started at 0x4000).  Because the address is
+;;  above the load image, hex2bin emits no init contents; the caller must
+;;  invoke sys_messages_init() at startup to zero it before the first
+;;  banner.
 ;;==============================================================================
 
 MSG_BUFFER_ADDR = 0xAC00

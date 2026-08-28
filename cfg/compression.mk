@@ -53,10 +53,15 @@ $(eval $(call PACKZX7B,rest_pack,src/assets/sprites/))
 ## slice each wanted frame off and pack it individually. combat.s's
 ## gc_enemy_pack_end_tbl indexes the _enemy_<id>_pack_end symbols by
 ## enemy id. Add ids 8-24 here when levels 2/3 land.
+## Slices go under obj/ (NOT src/) on purpose: any *.bin under src/ that
+## isn't an img2sp IMGBINFILE gets auto-converted to a C array and linked
+## by the BIN2C step — which would drop the raw 320-byte frames straight
+## back into the load image, defeating the packing.
 ENEMY_L1_IDS := 0 1 2 3 4 5 6 7
-src/assets/sprites/enemy_%.bin: src/assets/sprites/enemies.bin
+obj/enemy_slices/enemy_%.bin: src/assets/sprites/enemies.bin
+	@mkdir -p $(@D)
 	@dd if=$< of=$@ bs=320 skip=$* count=1 2>/dev/null
-$(foreach n,$(ENEMY_L1_IDS),$(eval $(call ADD2PACK,enemy_$(n)_pack,src/assets/sprites/enemy_$(n).bin)) $(eval $(call PACKZX7B,enemy_$(n)_pack,src/assets/sprites/)))
+$(foreach n,$(ENEMY_L1_IDS),$(eval $(call ADD2PACK,enemy_$(n)_pack,obj/enemy_slices/enemy_$(n).bin)) $(eval $(call PACKZX7B,enemy_$(n)_pack,src/assets/sprites/)))
 
 
 

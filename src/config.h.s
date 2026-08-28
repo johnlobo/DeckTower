@@ -53,9 +53,13 @@ TOPBAR_ICON_GOLD = 1
 TOPBAR_ICON_STEP = 2
 TOPBAR_ICON_DECK = 3
 
-;; sys/compression.s's shared ZX7B unpack scratch buffer. Holds one whole
-;; decompressed sprite pack (BOTH frames of a two-icon menu screen) at a
-;; time — sized for the largest pack in use: market_pack = 2 frames *
-;; S_MARKET_WIDTH(16)*S_MARKET_HEIGHT(41) = 1312 bytes (game/market.h.s).
-;; rest_pack is smaller (2*19*31 = 1178). Bump if a bigger pack is added.
-ZX7_SCRATCH_SIZE = 1312
+;; sys/compression.s's _scratch_buf @ 0xAC00 (cfg/build_config.mk). Shared
+;; scratch for two never-concurrent uses:
+;;   - sys/messages.s banner background capture (first 1024 bytes)
+;;   - market/rest/reward sprite-pack unpack (whole decompressed pack of
+;;     BOTH icon frames — largest is market_pack = 2 * S_MARKET_WIDTH(16) *
+;;     S_MARKET_HEIGHT(41) = 1312 bytes)
+;; Sized for the larger of the two. Bump if a bigger pack / message lands
+;; (and then bump -Wl-b_ENEMY_BUF in build_config.mk to match — the areas
+;; are hard-coded adjacent).
+SCRATCH_BUF_SIZE = 1312

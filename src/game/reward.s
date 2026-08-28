@@ -217,7 +217,7 @@ game_reward_draw_all:
     call sys_text_draw_string
 
     ;; market.png frame 0 (exit icon), reused here for SKIP per user
-    ;; direction. Unpack market_pack, draw frame 0 (_zx7_scratch+0).
+    ;; direction. Unpack market_pack, draw frame 0 (_scratch_buf+0).
     ;; See src/sys/compression.h.s.
     ld hl, #_market_pack_end
     ld de, #(S_MARKET_WIDTH * S_MARKET_HEIGHT * 2)
@@ -228,7 +228,7 @@ game_reward_draw_all:
     ld de, #0xC000
     call cpct_getScreenPtr_asm
     ex de, hl
-    ld hl, #_zx7_scratch
+    ld hl, #_scratch_buf
     ld c, #S_MARKET_WIDTH
     ld b, #S_MARKET_HEIGHT
     call cpct_drawSprite_asm

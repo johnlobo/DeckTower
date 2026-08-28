@@ -15,29 +15,29 @@
 ;;-------------------------------------------------------------------------------
 
 ;;==============================================================================
-;;  sys/compression.h.s — shared ZX7B unpack scratch for the two-icon menu
-;;  screens whose sprites are stored compressed as packs:
-;;    market_pack  = market.png frames 0,1 (LEAVE / REMOVE CARD icons; reward.s
-;;                   also unpacks this pack and draws frame 0 for its SKIP icon)
-;;    rest_pack    = rest.png   frames 0,1 (HEAL / UPGRADE icons)
-;;  Both packs are built by cfg/compression.mk (ADD2PACK + PACKZX7B) from the
-;;  <name>.bin files that cfg/image_conversion.mk now emits (SET_OUTPUT bin)
-;;  instead of the old uncompressed C arrays.
+;;  sys/compression.h.s — sprite-pack ZX7B unpacking into the shared
+;;  _scratch_buf @ 0xAC00 (see cfg/build_config.mk for placement + sharing).
 ;;
-;;  Sprites drawn via cpct_drawSprite_asm need a plain row-major byte buffer to
-;;  blit FROM — the CPC screen can't be the decrunch destination for a sprite-
-;;  sized sub-rectangle (a W x H icon's on-screen footprint is not a contiguous
-;;  run of addresses: every 8 scanlines jumps +0x800, every full row +80 — and
-;;  cpct_zx7b_decrunch_s writes backwards through CONSECUTIVE addresses only).
-;;  So each screen unpacks its whole pack once into _zx7_scratch (a plain RAM
-;;  buffer, same row-major layout the uncompressed arrays used), then
-;;  cpct_drawSprite_asm from _zx7_scratch + <frame offset>.
+;;  Packs (cfg/compression.mk ADD2PACK + PACKZX7B, from the .bin files
+;;  cfg/image_conversion.mk emits with SET_OUTPUT bin):
+;;    market_pack  = market.png frames 0,1 (LEAVE / REMOVE CARD; reward.s also
+;;                   unpacks it and draws frame 0 for its SKIP icon)
+;;    rest_pack    = rest.png   frames 0,1 (HEAL / UPGRADE)
+;;    enemy_<id>_pack = one Level 1 enemy sprite frame each — but combat.s
+;;                   unpacks those into its OWN _ENEMY_BUF (0xB120), not here,
+;;                   because enemy frames must survive across message banners
+;;                   that also use _scratch_buf.
 ;;
-;;  _zx7_scratch is pinned at 0xB000 (-Wl-b_ZX7_BUF=0xB000) — immediately above
-;;  sys/messages.s's _MSG_BUF (0xAC00-0xAFFF), which sits at the first byte past
-;;  the AMSDOS reserved block 0xA700-0xABFF. Both buffers are runtime-only
-;;  scratch (never hold meaningful data at load time), so hex2bin emitting
-;;  nothing for them is fine. Together they span 0xAC00-0xB51F (msg 1024B +
-;;  scratch ZX7_SCRATCH_SIZE 1312B). 0xAC00 is emulator-verified from V.201
-;;  (see cfg/build_config.mk's note).
+;;  Why a RAM buffer at all: cpct_drawSprite_asm blits FROM a plain row-major
+;;  byte buffer; the CPC screen can't be the decrunch destination for a
+;;  sprite sub-rectangle (its on-screen footprint isn't a contiguous address
+;;  run — +0x800 every 8 scanlines, +80 every row — and cpct_zx7b_decrunch_s
+;;  only writes backwards through CONSECUTIVE addresses). So each menu screen
+;;  unpacks its whole 2-frame pack into _scratch_buf, then draws each frame
+;;  from _scratch_buf + <frame offset>.
+;;
+;;  _scratch_buf (0xAC00, SCRATCH_BUF_SIZE=1312) is also sys/messages.s's
+;;  banner background-capture buffer — the two uses are never concurrent
+;;  (menu screens vs combat). Runtime-only scratch above the AMSDOS load
+;;  image, so hex2bin emits nothing for it. Emulator-verified from V.201.
 ;;==============================================================================

@@ -168,7 +168,7 @@ rest_draw_choice:
     ld c, #0
     call sys_text_draw_string
 
-    ;; Unpack both rest icons into _zx7_scratch: frame 0 at +0,
+    ;; Unpack both rest icons into _scratch_buf: frame 0 at +0,
     ;; frame 1 at + one frame's byte size. See src/sys/compression.h.s.
     ld hl, #_rest_pack_end
     ld de, #(S_REST_WIDTH * S_REST_HEIGHT * 2)
@@ -179,7 +179,7 @@ rest_draw_choice:
     ld de, #0xC000
     call cpct_getScreenPtr_asm
     ex de, hl
-    ld hl, #_zx7_scratch                                    ;; frame 0
+    ld hl, #_scratch_buf                                    ;; frame 0
     ld c, #S_REST_WIDTH
     ld b, #S_REST_HEIGHT
     call cpct_drawSprite_asm
@@ -189,7 +189,7 @@ rest_draw_choice:
     ld de, #0xC000
     call cpct_getScreenPtr_asm
     ex de, hl
-    ld hl, #_zx7_scratch + (S_REST_WIDTH * S_REST_HEIGHT)   ;; frame 1
+    ld hl, #_scratch_buf + (S_REST_WIDTH * S_REST_HEIGHT)   ;; frame 1
     ld c, #S_REST_WIDTH
     ld b, #S_REST_HEIGHT
     call cpct_drawSprite_asm

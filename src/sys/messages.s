@@ -28,25 +28,13 @@
 _msg_w:  .db 0
 _msg_x:  .db 0
 
-;; Background-capture buffer for message banners.
-;;
-;; Placement strategy: the .area is plain REL (no ABS keyword), so sdas
-;; emits it as a normal relocatable section.  The linker is then told to
-;; pin it at 0xAC00 via -Wl-b_MSG_BUF=0xAC00 in cfg/build_config.mk — the
-;; first byte above the AMSDOS reserved block 0xA700-0xABFF (see
-;; build_config.mk's note). sys/compression.s's _ZX7_BUF sits immediately
-;; above this buffer at 0xB000. Plain REL avoids the ASxxxx "ABS" quirk
-;; where .org inside an ABS area is ignored by sdld without an explicit
-;; -b flag.
-;;
-;; The buffer is above the continuous AMSDOS load image, so hex2bin does
-;; not emit initialised contents for it.  sys_messages_init() zeroes the
-;; 1024 bytes at startup before the first banner is shown.
-.area _MSG_BUF
-_msg_buffer: .ds 1024
-
-
-.area _DATA
+;; Background-capture buffer for message banners = the shared _scratch_buf
+;; @ 0xAC00, owned by sys/compression.s (which also uses it for sprite-pack
+;; unpacking — the two uses are never concurrent; see cfg/build_config.mk).
+;; The banner capture only ever touches the first MSG_BUFFER_SIZE (1024)
+;; bytes (longest banner "ABANDON COMBAT? Y/N": 46*21 = 966). Above the
+;; AMSDOS load image, so not loaded — sys_messages_init() zeroes it at
+;; startup before the first banner.
 
 ;;
 ;; Start of _CODE area
@@ -57,7 +45,7 @@ _msg_buffer: .ds 1024
 ;;
 ;; sys_messages_init
 ;;
-;;  Zeroes the _msg_buffer scratch area. Safe to call multiple times.
+;;  Zeroes the _scratch_buf scratch area. Safe to call multiple times.
 ;;  Must be called before any sys_messages_show/sys_messages_close
 ;;  if the buffer lives at an address that the AMSDOS loader does not
 ;;  initialise in the loaded .bin (e.g. absolute areas above the
@@ -67,8 +55,8 @@ _msg_buffer: .ds 1024
 ;;  Modified: AF, BC, DE, HL
 ;;
 sys_messages_init::
-    ld hl, #_msg_buffer
-    ld de, #_msg_buffer
+    ld hl, #_scratch_buf
+    ld de, #_scratch_buf
     ld bc, #1024
     ld (hl), #0
     ldir
@@ -125,7 +113,7 @@ sms_strlen_done:
     ld b, #MSG_Y
     ld de, #0xC000
     call cpct_getScreenPtr_asm      ;; hl = screen src address
-    ld de, #_msg_buffer
+    ld de, #_scratch_buf
     ld a, (_msg_w)
     ld c, a
     ld b, #(MSG_H+1)
@@ -196,7 +184,7 @@ sms_string = . + 1
 ;;
 ;;  Restores whatever sys_messages_show last captured. No-op-safe to call
 ;;  even if show was never called (draws whatever garbage/zeros sit in
-;;  _msg_buffer at the last-used _msg_x/_msg_w — callers only ever call
+;;  _scratch_buf at the last-used _msg_x/_msg_w — callers only ever call
 ;;  this after a matching show, so that's never actually exercised).
 ;;  Input:
 ;;  Output:
@@ -209,7 +197,7 @@ sys_messages_close::
     ld de, #0xC000
     call cpct_getScreenPtr_asm
     ex de, hl
-    ld hl, #_msg_buffer
+    ld hl, #_scratch_buf
     ld a, (_msg_w)
     ld c, a
     ld b, #(MSG_H+1)

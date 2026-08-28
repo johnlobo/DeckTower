@@ -44,12 +44,6 @@ combat_discard_count::       .db 0
 combat_exhaust::               .ds COMBAT_DECK_MAX
 combat_exhaust_count::          .db 0
 
-;; Decompressed enemy sprites — one 320-byte slot per ec_state slot, filled
-;; by gci_init_enemy_slot (each enemy's own _enemy_<id>_pack). gc_draw_
-;; enemy_sprite blits slot N from gc_enemy_gfx + N*S_ACTOR_WIDTH*S_ACTOR_
-;; HEIGHT. Only the 2-3 enemies on screen are ever resident, never the
-;; whole roster.
-gc_enemy_gfx: .ds COMBAT_MAX_ENEMIES * S_ACTOR_WIDTH * S_ACTOR_HEIGHT
 gc_shuffle_i: .db 0
 gc_shuffle_j:  .db 0
 gc_shuffle_tmp: .db 0
@@ -157,6 +151,20 @@ gc_over_border_pattern: .db 0
 gc_turn_s_player::  .asciz "PLAYER TURN"
 gc_turn_s_enemy:   .asciz "ENEMY TURN"
 gc_turn_s_end:     .asciz "END OF TURN"
+
+;; Decompressed enemy sprites — one S_ACTOR_WIDTH*S_ACTOR_HEIGHT (320-byte)
+;; slot per ec_state slot, filled by gci_init_enemy_slot from each enemy's
+;; own _enemy_<id>_pack. gc_draw_enemy_sprite blits slot N from
+;; gc_enemy_gfx + N*320. Only the 2-3 enemies on screen are ever resident.
+;;
+;; Plain REL area pinned at 0xB120 by -Wl-b_ENEMY_BUF (cfg/build_config.mk),
+;; immediately above the shared _scratch_buf (0xAC00, 1312B). Above the
+;; AMSDOS load image so not loaded — gci_init_enemy_slot fills it before
+;; game_combat_draw_actors reads it. Disjoint from _scratch_buf, so a
+;; combat turn banner's background capture (which uses _scratch_buf's
+;; first 1024B) leaves these frames intact.
+.area _ENEMY_BUF
+gc_enemy_gfx: .ds COMBAT_MAX_ENEMIES * S_ACTOR_WIDTH * S_ACTOR_HEIGHT
 
 ;;
 ;; Start of _CODE area
