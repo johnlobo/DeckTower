@@ -163,15 +163,15 @@ Z80CCLINKARGS := -mz80 --no-std-crt0 -Wl-u \
 # byte above the AMSDOS reserved block, which runs 0xA700-0xABFF (0x500 =
 # 1280 bytes: drive/user vars, OPENIN/OPENOUT FCBs, the 512-byte sector
 # buffer at 0xA9B0, directory checksums — see CPCWiki "AMSDOS Memory Map").
-# _ZX7_BUF (sys/compression.s's shared decrunch scratch, 656 bytes) sits
-# immediately above _MSG_BUF at 0xB000 (0xAC00 + MSG_BUF's 1024 bytes).
-# Both together (1680 bytes) span 0xAC00-0xB28F.
+# _ZX7_BUF (sys/compression.s's shared sprite-pack unpack scratch, 1312
+# bytes) sits immediately above _MSG_BUF at 0xB000 (0xAC00 + MSG_BUF's
+# 1024 bytes).  Both together (2336 bytes) span 0xAC00-0xB51F.
 #
-# NOTE: 0xAC00 was tried once before (commit 132c979) and failed at
-# runtime (card sprites stopped drawing, root cause never found). That
-# attempt predates knowing the AMSDOS block ends exactly at 0xABFF; it is
-# being retried on that basis. MUST be re-verified in an emulator — if it
-# regresses, fall back to the tested-working 0xB000/0xB400 pair.
+# 0xAC00 was tried once before (commit 132c979) and failed at runtime
+# (card sprites stopped drawing); that attempt predated knowing the
+# AMSDOS block ends exactly at 0xABFF.  Retried on that basis and
+# emulator-verified from V.201 (market/rest/reward icons, card sprites,
+# message banners all OK).
 #
 # Why not use ABS + .org directly?  ASxxxx's sdas/sdld silently ignore
 # .org inside ABS areas unless the linker is given an explicit -b flag.

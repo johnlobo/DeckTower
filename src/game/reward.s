@@ -22,7 +22,7 @@
 .include "game/cards_data.h.s"   ;; CARD_ID_MASK
 .include "game/map.h.s"          ;; NODE_ELITE/NODE_BOSS
 .include "game/market.h.s"       ;; S_MARKET_WIDTH/HEIGHT — SKIP reuses
-                                  ;; market.png's exit icon (_s_market_0)
+                                  ;; market_pack frame 0 (exit icon)
 .include "globals.inc"
 
 ;;

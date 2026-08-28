@@ -37,7 +37,7 @@
 ;;  sys/messages.s's _MSG_BUF (0xAC00-0xAFFF), which sits at the first byte past
 ;;  the AMSDOS reserved block 0xA700-0xABFF. Both buffers are runtime-only
 ;;  scratch (never hold meaningful data at load time), so hex2bin emitting
-;;  nothing for them is fine. Together they span 0xAC00-0xB28F+ (msg 1024B +
-;;  scratch ZX7_SCRATCH_SIZE). See build_config.mk for the 0xAC00-retry caveat
-;;  (commit 132c979) — emulator-verified from V.201.
+;;  nothing for them is fine. Together they span 0xAC00-0xB51F (msg 1024B +
+;;  scratch ZX7_SCRATCH_SIZE 1312B). 0xAC00 is emulator-verified from V.201
+;;  (see cfg/build_config.mk's note).
 ;;==============================================================================

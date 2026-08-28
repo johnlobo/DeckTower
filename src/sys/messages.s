@@ -34,11 +34,10 @@ _msg_x:  .db 0
 ;; emits it as a normal relocatable section.  The linker is then told to
 ;; pin it at 0xAC00 via -Wl-b_MSG_BUF=0xAC00 in cfg/build_config.mk — the
 ;; first byte above the AMSDOS reserved block 0xA700-0xABFF (see
-;; build_config.mk's note, incl. the 0xAC00-retry caveat from commit
-;; 132c979). sys/compression.s's _ZX7_BUF sits immediately above this
-;; buffer at 0xB000. That
-;; avoids the ASxxxx "ABS" quirk where .org inside an ABS area is
-;; ignored by sdld without an explicit -b flag.
+;; build_config.mk's note). sys/compression.s's _ZX7_BUF sits immediately
+;; above this buffer at 0xB000. Plain REL avoids the ASxxxx "ABS" quirk
+;; where .org inside an ABS area is ignored by sdld without an explicit
+;; -b flag.
 ;;
 ;; The buffer is above the continuous AMSDOS load image, so hex2bin does
 ;; not emit initialised contents for it.  sys_messages_init() zeroes the
