@@ -154,12 +154,24 @@ Z80CCINCLUDE  := -I$(CPCT_SRC) -I$(SRCDIR)
 Z80CCLINKARGS := -mz80 --no-std-crt0 -Wl-u \
                   --code-loc $(Z80CODELOC) \
                   --data-loc 0 \
-                  -Wl-b_MSG_BUF=0xB000 \
+                  -Wl-b_MSG_BUF=0xAC00 \
+                  -Wl-b_ZX7_BUF=0xB000 \
                   -l$(CPCT_LIB)
 
 # The _MSG_BUF area in src/sys/messages.s is a plain REL area (no ABS
-# keyword).  The linker flag -Wl-b_MSG_BUF=0xB000 pins it at that
-# address in the output.
+# keyword).  The linker flag -Wl-b_MSG_BUF=0xAC00 pins it at the first
+# byte above the AMSDOS reserved block, which runs 0xA700-0xABFF (0x500 =
+# 1280 bytes: drive/user vars, OPENIN/OPENOUT FCBs, the 512-byte sector
+# buffer at 0xA9B0, directory checksums — see CPCWiki "AMSDOS Memory Map").
+# _ZX7_BUF (sys/compression.s's shared decrunch scratch, 656 bytes) sits
+# immediately above _MSG_BUF at 0xB000 (0xAC00 + MSG_BUF's 1024 bytes).
+# Both together (1680 bytes) span 0xAC00-0xB28F.
+#
+# NOTE: 0xAC00 was tried once before (commit 132c979) and failed at
+# runtime (card sprites stopped drawing, root cause never found). That
+# attempt predates knowing the AMSDOS block ends exactly at 0xABFF; it is
+# being retried on that basis. MUST be re-verified in an emulator — if it
+# regresses, fall back to the tested-working 0xB000/0xB400 pair.
 #
 # Why not use ABS + .org directly?  ASxxxx's sdas/sdld silently ignore
 # .org inside ABS areas unless the linker is given an explicit -b flag.

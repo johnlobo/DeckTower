@@ -22,6 +22,7 @@
 .globl cpct_px2byteM0_asm
 .globl cpct_pens2pixelPatternPairM0_asm
 .globl cpct_getScreenToSprite_asm
+.globl cpct_zx7b_decrunch_s_asm
 .globl _cpct_keyboardStatusBuffer
 
 ;; main.s
@@ -45,6 +46,9 @@
 ;; sys/system.s
 .globl nInterrupt
 .globl sys_system_disable_firmware
+
+;; sys/compression.s
+.globl sys_compression_decrunch_sprite
 
 ;; sys/mem.s
 .globl sys_mem_is_128k

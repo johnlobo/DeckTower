@@ -24,7 +24,7 @@
 ;;
 ;;  sys_messages_init
 ;;    Zeroes the _msg_buffer scratch area. Call once at startup before
-;;    any show/close. Required because the buffer is placed at 0xB000,
+;;    any show/close. Required because the buffer is placed at 0xAC00,
 ;;    above the continuous AMSDOS load image, so the loader does not
 ;;    initialise it.
 ;;
@@ -35,20 +35,20 @@
 ;;  Call sys_messages_close afterward to restore whatever was behind it.
 ;;
 ;;  IMPORTANT — buffer placement: the background-capture buffer is fixed
-;;  at 0xB000, above the continuous AMSDOS load image.  It cannot live at
+;;  at 0xAC00, above the continuous AMSDOS load image.  It cannot live at
 ;;  0x0300 because that range is now used by DeckTower's own code (see
 ;;  cfg/build_config.mk's memory-map notes).  model01's equivalent
 ;;  (message_buffer) sat at 0x0300, which was safe there only because
 ;;  model01's code started at 0x4000.
 ;;
-;;  The area is declared REL in assembly and pinned at 0xB000 by the
-;;  linker flag -Wl-b_MSG_BUF=0xB000.  Because the address is above the
+;;  The area is declared REL in assembly and pinned at 0xAC00 by the
+;;  linker flag -Wl-b_MSG_BUF=0xAC00.  Because the address is above the
 ;;  load image, hex2bin does not emit initialised contents; the caller
 ;;  must invoke sys_messages_init() at startup to zero the 1024-byte
 ;;  scratch area before the first banner.
 ;;==============================================================================
 
-MSG_BUFFER_ADDR = 0xB000
+MSG_BUFFER_ADDR = 0xAC00
 MSG_BUFFER_SIZE = 1024
 
 MSG_H = 20        ;; px, box height (one text line + border/padding)

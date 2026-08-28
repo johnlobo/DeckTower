@@ -52,3 +52,9 @@ TOPBAR_ICON_LIFE = 0
 TOPBAR_ICON_GOLD = 1
 TOPBAR_ICON_STEP = 2
 TOPBAR_ICON_DECK = 3
+
+;; sys/compression.s's shared ZX7B decrunch scratch buffer — sized for the
+;; largest zx7b-compressed sprite currently in use (market.png's icons,
+;; S_MARKET_WIDTH(16)*S_MARKET_HEIGHT(41)=656 bytes, game/market.h.s).
+;; Bump this if a bigger compressed sprite is ever added.
+ZX7_SCRATCH_SIZE = 656

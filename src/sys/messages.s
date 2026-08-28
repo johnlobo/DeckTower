@@ -32,8 +32,12 @@ _msg_x:  .db 0
 ;;
 ;; Placement strategy: the .area is plain REL (no ABS keyword), so sdas
 ;; emits it as a normal relocatable section.  The linker is then told to
-;; pin it at 0xB000 via -Wl-b_MSG_BUF=0xB000 in cfg/build_config.mk.
-;; That avoids the ASxxxx "ABS" quirk where .org inside an ABS area is
+;; pin it at 0xAC00 via -Wl-b_MSG_BUF=0xAC00 in cfg/build_config.mk — the
+;; first byte above the AMSDOS reserved block 0xA700-0xABFF (see
+;; build_config.mk's note, incl. the 0xAC00-retry caveat from commit
+;; 132c979). sys/compression.s's _ZX7_BUF sits immediately above this
+;; buffer at 0xB000. That
+;; avoids the ASxxxx "ABS" quirk where .org inside an ABS area is
 ;; ignored by sdld without an explicit -b flag.
 ;;
 ;; The buffer is above the continuous AMSDOS load image, so hex2bin does
