@@ -21,8 +21,67 @@
 ;;-----------------------------------------------------------------------------
 sys_loader_seed_banks::
     call sl_blackout_palette
+    call sl_probe_128k
     call sl_reconnect_amsdos
     ret
+
+;;-----------------------------------------------------------------------------
+;; sl_probe_128k (internal)
+;;   sys_mem_detect is a no-op (its test byte lands outside the window -- see
+;;   sys/mem.s). Probe here instead, in-window, save/restore: stash the byte
+;;   at 0x4000 (start of _CODE), write 0xAA there, use the stub to copy a
+;;   0x55 byte INTO bank 0 at 0x4000, read 0x4000 back from normal RAM.
+;;     0xAA still there -> the bank write went somewhere independent -> 128K
+;;     0x55            -> bank aliases normal RAM -> 64K
+;;   Restores the saved byte either way. On 64K: red border + HALT.
+;;   Sets sys_mem_is_128k on success.
+;;   Modified: AF, BC, DE, HL
+;;-----------------------------------------------------------------------------
+sl_probe_128k:
+    call sys_mem_init                 ;; install the 0x0200 stub (plain LDIR)
+
+    ld a, (0x4000)
+    ld (sl_saved_4000), a             ;; save
+
+    ld a, #0xAA
+    ld (0x4000), a                    ;; marker in normal RAM
+
+    ld a, #0x55
+    ld (sl_probe_src), a
+    ld a, #1
+    ld (sys_mem_is_128k), a           ;; force so copy_to_bank will act
+    xor a                             ;; bank 0
+    ld hl, #sl_probe_src              ;; source (normal RAM, outside window)
+    ld de, #0x4000                    ;; dest offset -> window address 0x4000
+    ld bc, #1
+    call sys_mem_copy_to_bank         ;; writes 0x55 into bank 0 at 0x4000
+
+    ld a, (0x4000)                    ;; read back from normal RAM
+    ld b, a
+    ld a, (sl_saved_4000)
+    ld (0x4000), a                    ;; restore BEFORE branching
+    ld a, b
+    cp #0xAA
+    jr z, slp_128k                    ;; marker survived -> independent bank
+
+    ;; 64K -> red border, halt forever
+    ld bc, #LOADER_GA_PORT
+    ld a, #0x10
+    out (c), a
+    ld a, #0x4C                       ;; GA bright red (0x40 | 0x0C)
+    out (c), a
+    di
+slp_hang:
+    halt
+    jr slp_hang
+
+slp_128k:
+    ld a, #1
+    ld (sys_mem_is_128k), a
+    ret
+
+sl_saved_4000: .db 0
+sl_probe_src:  .db 0
 
 ;;-----------------------------------------------------------------------------
 ;; sl_blackout_palette (internal)
