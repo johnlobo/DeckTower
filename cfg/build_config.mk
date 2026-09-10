@@ -162,6 +162,7 @@ Z80CCLINKARGS := -mz80 --no-std-crt0 -Wl-u \
                   --data-loc 0 \
                   -Wl-b_SCRATCH=0xAC00 \
                   -Wl-b_ENEMY_BUF=0xB120 \
+                  -Wl-b_CARD_BUF=0xB4E0 \
                   -l$(CPCT_LIB)
 
 # Two plain REL scratch areas, pinned by the -Wl-b flags above, live in
@@ -248,3 +249,8 @@ DSKINCOBJFILES := $(foreach FILE, $(DSKINCSRCFILES), $(patsubst $(DSKFILESDIR)/%
 OBJFILES       := $(C_OBJFILES) $(ASM_OBJFILES)
 GENOBJFILES    := $(GENC_OBJFILES) $(GENASM_OBJFILES)
 NONLINKGENFILES:= $(IMGBINFILES)
+
+# Force the CARDS.BIN payload (dsk/CARDS.BIN symlink -> generated
+# src/assets/sprites/cards.bin) to be re-added to the DSK whenever the
+# generated file changes (the img2sp bin CONVERT of assets/cards.png).
+obj/dsk/CARDS.BIN.$(DSKINC_EXT): src/assets/sprites/cards.bin

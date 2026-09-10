@@ -33,6 +33,7 @@
 .include "globals.inc"
 .include "game/combat.h.s"      ;; S_CARDS_WIDTH/HEIGHT
 .include "game/cards_data.h.s"  ;; CARD_ID_MASK / CARD_UPGRADED_BIT / CARD_OVERLAY_FRAME
+.include "game/ui.h.s"          ;; CARDS_BANK / S_CARDS_FRAME_BYTES
 
 ;;
 ;; Start of _DATA area
@@ -225,16 +226,28 @@ gw_count:   .db 0
 gc_draw_card::
     ld (gc_draw_card_flags), a
     ld (gc_draw_card_dst), de
+
+    ;; hl = id * S_CARDS_FRAME_BYTES  (id is 0..28, so <= 0x24C0)
+    ld hl, #0
+    ld de, #S_CARDS_FRAME_BYTES
+    ld a, (gc_draw_card_flags)
     and #CARD_ID_MASK
-    ld hl, #_s_cards_00
-    ld bc, #(S_CARDS_WIDTH*S_CARDS_HEIGHT)
-gdcard_loop:
     or a
-    jr z, gdcard_frame_found
-    add hl, bc
+    jr z, gdc_off_done
+gdc_off_loop:
+    add hl, de
     dec a
-    jr gdcard_loop
-gdcard_frame_found:
+    jr nz, gdc_off_loop
+gdc_off_done:
+    ld de, #0x4000
+    add hl, de                         ;; hl = 0x4000 + id*336 (in-bank address)
+
+    ld de, #_card_buf
+    ld bc, #S_CARDS_FRAME_BYTES
+    ld a, #CARDS_BANK
+    call sys_mem_copy_from_bank
+
+    ld hl, #_card_buf
     ld c, #S_CARDS_WIDTH
     ld b, #S_CARDS_HEIGHT
     call cpct_drawSprite_asm
@@ -243,9 +256,12 @@ gdcard_frame_found:
     and #CARD_UPGRADED_BIT
     ret z                              ;; not upgraded: base sprite is all there is
 
-    ld hl, #(_s_cards_00 + (S_CARDS_WIDTH*S_CARDS_HEIGHT*CARD_OVERLAY_FRAME))
-    push hl
-    pop bc                             ;; bc = overlay sprite ptr (masked draw wants source in BC)
+    ld hl, #(0x4000 + S_CARDS_FRAME_BYTES*CARD_OVERLAY_FRAME)
+    ld de, #_card_buf
+    ld bc, #S_CARDS_FRAME_BYTES
+    ld a, #CARDS_BANK
+    call sys_mem_copy_from_bank
+    ld bc, #_card_buf                  ;; bc = overlay sprite ptr (masked draw wants source in BC)
     ld de, (gc_draw_card_dst)
     ld__ixl #S_CARDS_WIDTH
     ld__ixh #S_CARDS_HEIGHT
@@ -549,3 +565,11 @@ gc_tb_draw_glyph:
     ld a, (gc_tb_next_x)
     ld c, a
     ret
+
+;;-----------------------------------------------------------------
+;; _card_buf -- resident 336-byte staging buffer for one card frame,
+;; copied out of extra RAM bank 0 by gc_draw_card before each blit.
+;; Own area so build_config.mk can pin it with -Wl-b_CARD_BUF.
+;;-----------------------------------------------------------------
+.area _CARD_BUF
+_card_buf:: .ds S_CARDS_FRAME_BYTES

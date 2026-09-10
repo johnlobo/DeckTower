@@ -192,8 +192,8 @@
 .globl combat_exhaust
 .globl combat_exhaust_count
 
-;; assets (cards)
-.globl _s_cards_00
+;; assets (cards) -- one frame staged from extra RAM bank 0 by gc_draw_card
+.globl _card_buf
 
 ;; assets (rest/market menu icons) are stored compressed — see
 ;; sys/compression.h.s. market_pack = market.png frames 0,1; rest_pack =
