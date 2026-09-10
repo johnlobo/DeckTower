@@ -159,6 +159,7 @@
 .globl game_combat_draw_actors
 .globl game_combat_end_turn
 .globl combat_over
+.globl combat_abandon
 .globl combat_encounter_type
 .globl game_combat_draw_piles
 .globl game_combat_draw_endturn_hint
@@ -226,7 +227,6 @@
 .globl game_run_add_gold
 .globl game_run_add_card
 .globl game_run_remove_card
-.globl game_run_copy_deck_to_combat
 
 ;; game/enemies_data.s
 .globl gc_enemy_life

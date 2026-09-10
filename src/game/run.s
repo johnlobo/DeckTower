@@ -189,23 +189,3 @@ grrc_no_shift:
     ld (run_deck_count), a
     ret
 
-;;-----------------------------------------------------------------
-;;
-;; game_run_copy_deck_to_combat
-;;
-;;  Copies run_deck into combat.s's combat_deck (and run_deck_count into
-;;  combat_deck_count) — called from game_combat_init at the start of
-;;  every fight, replacing the old hardcoded-test-deck setup.
-;;  Input:
-;;  Output:
-;;  Modified: AF, BC, DE, HL
-;;
-game_run_copy_deck_to_combat::
-    ld hl, #run_deck
-    ld de, #combat_deck
-    ld a, (run_deck_count)
-    ld (combat_deck_count), a
-    ld b, #0
-    ld c, a
-    ldir
-    ret

@@ -101,6 +101,10 @@ gc_stat_units:         .db 0
 gc_stat_digit:          .db 0
 gc_erase_slot_x:  .db 0
 combat_over::  .db 0
+combat_abandon:: .db 0   ;; 1 = player picked "abandon combat" (Esc->Y).
+;; game/app.s's gau_combat sees it and runs the same fresh-run+map path
+;; as a defeat. Cleared by game_combat_init. Kept a plain signal (not a
+;; jp game_map_init from here) so game/combat.s never calls into map.
 combat_target_sel:: .db 0   ;; 0/1 — which ec_state slot a single-target card
                              ;; hits, only meaningful when combat_enemy_count=2
 combat_targeting:: .db 0    ;; 0=normal hand nav, 1=targeting mode: Space on
@@ -160,12 +164,30 @@ gc_enemy_gfx: .ds COMBAT_MAX_ENEMIES * S_ACTOR_WIDTH * S_ACTOR_HEIGHT
 ;;  Output:
 ;;  Modified: AF, BC, DE, HL
 ;;
+;;-----------------------------------------------------------------
+;; gc_load_deck_from_run (internal)
+;;   Copies run_deck/run_deck_count (game/run.s, resident) into
+;;   combat_deck/combat_deck_count. Was game_run_copy_deck_to_combat in
+;;   run.s writing INTO combat; inverted so run.s (resident) never pokes
+;;   combat.s data and combat.s can page out as an overlay.
+;;   Modified: AF, BC, DE, HL
+gc_load_deck_from_run:
+    ld hl, #run_deck
+    ld de, #combat_deck
+    ld a, (run_deck_count)
+    ld (combat_deck_count), a
+    ld b, #0
+    ld c, a
+    ldir
+    ret
+
 game_combat_init::
     xor a
     ld (combat_over), a               ;; was never reset here — a second fight
                                        ;; inherited the first one's "over" flag
                                        ;; and froze immediately (real bug hit
                                        ;; in testing)
+    ld (combat_abandon), a            ;; A still 0 here
 
     ld a, (pc_state+pc_life)          ;; stash life/max_life BEFORE zeroing —
     ld (gc_saved_life), a             ;; HP carries over between fights in
@@ -293,8 +315,7 @@ gci_boss:
 gci_enemy_done:
     ;; enemy sprites are unpacked per slot by gci_init_enemy_slot above.
 
-    call game_run_copy_deck_to_combat ;; the player's REAL deck (game/run.s)
-                                       ;; — no longer a hardcoded test deck
+    call gc_load_deck_from_run         ;; copy run_deck -> combat_deck
     xor a
     ld (combat_discard_count), a
     ld (combat_exhaust_count), a
@@ -1104,9 +1125,9 @@ gc_abandon_s: .asciz "ABANDON COMBAT? Y/N"
 ;;   Key_Esc's real handler (see gc_hand_key_actions). While aiming, Esc
 ;;   still just cancels targeting (game_combat_cancel_targeting) — same as
 ;;   before. Otherwise it opens a Y/N confirmation; Y abandons the fight
-;;   and starts a fresh run (mirrors app.s's defeat path exactly: reset
-;;   _app_state to the map, game_map_init for a brand new map+run), N just
-;;   dismisses. Blocks on the Y/N wait (a deliberate modal pause, same as
+;;   and starts a fresh run — it just raises combat_abandon and returns;
+;;   game/app.s's gau_combat then runs the same fresh-run+map path as a
+;;   defeat (combat.s never calls into game/map itself). N just dismisses. Blocks on the Y/N wait (a deliberate modal pause, same as
 ;;   model01's own quit dialog) but still pumps gc_hit_anim_tick so a
 ;;   still-rising damage number doesn't freeze — see gc_wait_pumped's
 ;;   comment for why that matters.
@@ -1137,12 +1158,11 @@ gcep_no:
 
 gcep_yes:
     call sys_messages_close
-    call game_run_init_new            ;; fresh gold+deck too, not just a map
-    xor a
-    ld (_app_state), a
-    jp game_map_init                  ;; ends in game_map_render_all — full
-                                       ;; clear+redraw, fresh map+run, same
-                                       ;; as app.s's defeat path
+    ld a, #1
+    ld (combat_abandon), a            ;; game/app.s does the fresh-run + map
+    ret                                ;; transition next frame (gau_combat),
+                                       ;; same as a defeat — combat never
+                                       ;; calls game_map_init itself now
 
 
 ;;-----------------------------------------------------------------

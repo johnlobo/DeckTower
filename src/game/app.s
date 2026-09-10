@@ -12,7 +12,7 @@
 
 .area _DATA
 
-_game_version_string: .asciz " DECKTOWER V.208"
+_game_version_string: .asciz " DECKTOWER V.209"
 
 ;; 0 = map screen, 1 = combat screen. Space on the map switches to combat
 ;; (TEMP: always the same placeholder fight — no map->combat wiring per node
@@ -174,6 +174,9 @@ gau_combat:
                                     ;; cheap early-exit otherwise. Ticked
                                     ;; every frame regardless of combat_over
                                     ;; so a still-rising number finishes
+   ld a, (combat_abandon)          ;; Esc->Y in combat: treat exactly like a
+   or a                             ;; defeat (fresh run + fresh map). combat.s
+   jr nz, gau_defeat                ;; only sets the flag, never calls into map
    ld a, (combat_over)
    or a
    jr nz, gau_combat_over
