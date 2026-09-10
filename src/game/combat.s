@@ -225,7 +225,7 @@ gci_ec_zero:
     ld (pc_state+pc_max_life), a
     jr gci_life_done
 gci_life_full:
-    ld a, #50                          ;; placeholder player values
+    ld a, #PC_START_LIFE
     ld (pc_state+pc_life), a
     ld (pc_state+pc_max_life), a
 gci_life_done:

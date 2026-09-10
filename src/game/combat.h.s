@@ -50,6 +50,11 @@ Field pc, energy_max     , 1
 Field pc, powers_active  , 1   ;; bitmask, up to 8 simultaneous Power cards (not used yet)
 EndStruct pc
 
+;; Starting player HP for a fresh run. game/run.s's game_run_init_new seeds
+;; pc_state with this so the map HUD reads 50/50 before the first fight;
+;; game_combat_init's "never initialised / just died" fallback uses it too.
+PC_START_LIFE = 50
+
 ;;------------------------------------------------------------------------------
 ;; Enemy-in-combat struct — same cbt prefix, then which catalog entry this is
 ;; and where it is in its own turn-pattern cycle (design/enemies.md).
