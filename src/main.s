@@ -79,6 +79,7 @@ transparency_table::
 ;;  Modified: AF, BC, DE, HL, IX, IY
 ;;
 _main::
+   call sys_loader_seed_banks       ;; seed the 128K banks from disc (firmware alive)
    call sys_system_disable_firmware
 
     call sys_mem_init

@@ -57,6 +57,7 @@
 ;; sys/mem.s
 .globl sys_mem_is_128k
 .globl sys_mem_init
+.globl sys_loader_seed_banks
 .globl sys_mem_detect
 .globl sys_mem_copy_from_bank
 .globl sys_mem_copy_to_bank
