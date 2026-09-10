@@ -44,6 +44,19 @@ gc_erow_x:       .db 0
 gc_erow_h:        .db 0
 gc_erow_w:         .db 0
 gc_erow_chunk:      .db 0
+
+;; Top status bar — heart/coin/stairs/card icons (assets/topbar_icons.png)
+;; each followed by small-digit-font numbers (gc_draw_small_number16),
+;; replacing the old "GOLD:n LVL:n STEP:n/n DECK:n" text line. Scratch for
+;; gc_draw_small_number16 — separate from gc_stat_* (gc_draw_status_icon's
+;; own scratch) since a topbar redraw can happen while combat's per-actor
+;; HUD redraw is also in progress (game_combat_draw_hud now calls this too).
+gc_tb_x:       .db 0
+gc_tb_y:       .db 0
+gc_tb_pen:     .db 0
+gc_tb_count:   .db 0
+gc_tb_next_x:  .db 0
+gc_tb_digits:  .ds 4    ;; thousands,hundreds,tens,units — see gc_draw_small_number16
 gc_draw_card_flags: .db 0   ;; gc_draw_card's own id+flag byte, stashed across
                              ;; the base-sprite draw so the overlay check
                              ;; below survives cpct_drawSprite_asm clobbering A
@@ -238,3 +251,301 @@ gdcard_frame_found:
     ld__ixh #S_CARDS_HEIGHT
     ld hl, #transparency_table
     jp cpct_drawSpriteMaskedAlignedTable_asm
+
+;; Top status bar layout (assets/topbar_icons.png: 0=heart 1=coin 2=stairs
+;; 3=card, user-authored order). Heart+coin sit left, tight against each
+;; other; stairs and card are pinned at FIXED x so the gap between coin and
+;; stairs stays reserved for a future potion display, per user direction —
+;; only heart/coin/their numbers use a running cursor (gc_tb_x).
+TOPBAR_Y            = 2    ;; icon top — nothing else lives above
+                             ;; COMBAT_ARROW_Y (18)
+TOPBAR_NUM_Y         = 4    ;; small-digit font is 5px vs the icon's 8px —
+                             ;; +2 roughly centres it against the icon
+TOPBAR_ICON_NUM_GAP  = 1    ;; bytes, icon -> its own number
+TOPBAR_SEG_GAP       = 4    ;; bytes, life segment -> coin icon
+TOPBAR_STAIRS_X      = 50   ;; fixed — reserves the coin..stairs gap for a
+                             ;; future potion display (worst case life+gold
+                             ;; both hit max digit width and still end
+                             ;; around x=36, leaving a real gap)
+TOPBAR_CARD_X        = 70
+TOPBAR_PEN           = 15   ;; white, same convention as gc_draw_status_icon
+
+;;-----------------------------------------------------------------
+;; game_combat_draw_topbar
+;;   Heart+life/maxlife, coin+gold, stairs+level/step, card+deck count —
+;;   see the TOPBAR_* constants above for layout. Safe to call repeatedly
+;;   (unlike the old text-buffer version this replaced): every field is
+;;   drawn through gc_draw_small_number16 or gc_draw_status_icon's own
+;;   opaque-icon/masked-digit pattern, both already erase-before-redraw.
+;;   Modified: AF, BC, DE, HL
+game_combat_draw_topbar::
+    ld a, #TOPBAR_Y
+    ld b, a
+    ld c, #2
+    ld de, #0xC000
+    call cpct_getScreenPtr_asm
+    ex de, hl
+    ld hl, #(_s_topbar_icons_0+TOPBAR_ICON_LIFE*S_TOPBAR_ICONS_WIDTH*S_TOPBAR_ICONS_HEIGHT)
+    ld c, #S_TOPBAR_ICONS_WIDTH
+    ld b, #S_TOPBAR_ICONS_HEIGHT
+    call cpct_drawSprite_asm
+
+    ld a, #(2+S_TOPBAR_ICONS_WIDTH+TOPBAR_ICON_NUM_GAP)
+    ld c, a
+    ld b, #TOPBAR_NUM_Y
+    ld a, (pc_state+pc_life)
+    ld l, a
+    ld h, #0
+    ld d, #TOPBAR_PEN
+    call gc_draw_small_number16     ;; c = x after the last digit
+
+    ld b, #TOPBAR_NUM_Y
+    ld a, #10                        ;; frame 10 = the new '/' character
+                                      ;; added to assets/small_numbers.png
+    call gc_tb_draw_glyph             ;; c = x + S_SMALL_NUMBERS_WIDTH already
+
+    ld b, #TOPBAR_NUM_Y
+    ld a, (pc_state+pc_max_life)
+    ld l, a
+    ld h, #0
+    ld d, #TOPBAR_PEN
+    call gc_draw_small_number16
+
+    ld a, c
+    add a, #TOPBAR_SEG_GAP
+    ld (gc_tb_x), a
+
+    ld a, #TOPBAR_Y
+    ld b, a
+    ld a, (gc_tb_x)
+    ld c, a
+    ld de, #0xC000
+    call cpct_getScreenPtr_asm
+    ex de, hl
+    ld hl, #(_s_topbar_icons_0+TOPBAR_ICON_GOLD*S_TOPBAR_ICONS_WIDTH*S_TOPBAR_ICONS_HEIGHT)
+    ld c, #S_TOPBAR_ICONS_WIDTH
+    ld b, #S_TOPBAR_ICONS_HEIGHT
+    call cpct_drawSprite_asm
+
+    ld a, (gc_tb_x)
+    add a, #(S_TOPBAR_ICONS_WIDTH+TOPBAR_ICON_NUM_GAP)
+    ld c, a
+    ld b, #TOPBAR_NUM_Y
+    ld hl, (run_gold)
+    ld d, #TOPBAR_PEN
+    call gc_draw_small_number16
+
+    ld a, #TOPBAR_STAIRS_X
+    ld b, #TOPBAR_Y
+    ld c, a
+    ld de, #0xC000
+    call cpct_getScreenPtr_asm
+    ex de, hl
+    ld hl, #(_s_topbar_icons_0+TOPBAR_ICON_STEP*S_TOPBAR_ICONS_WIDTH*S_TOPBAR_ICONS_HEIGHT)
+    ld c, #S_TOPBAR_ICONS_WIDTH
+    ld b, #S_TOPBAR_ICONS_HEIGHT
+    call cpct_drawSprite_asm
+
+    ld a, #(TOPBAR_STAIRS_X+S_TOPBAR_ICONS_WIDTH+TOPBAR_ICON_NUM_GAP)
+    ld c, a
+    ld b, #TOPBAR_NUM_Y
+    ld a, (run_level)
+    ld l, a
+    ld h, #0
+    ld d, #TOPBAR_PEN
+    call gc_draw_small_number16
+
+    ld b, #TOPBAR_NUM_Y
+    ld a, #10                        ;; '/'
+    call gc_tb_draw_glyph             ;; c = x + S_SMALL_NUMBERS_WIDTH already
+
+    ld b, #TOPBAR_NUM_Y
+    ;; game_map_cursor_step only advances on WIN (game_map_confirm_move,
+    ;; called from app.s's gau_combat_over), not at combat entry — reading
+    ;; it here showed the PREVIOUS fight's step for the whole current one
+    ;; (user-reported bug). Mirror confirm_move's own step math instead,
+    ;; without actually moving the cursor: not game_map_started yet -> step
+    ;; 0 (first pick); otherwise cursor_step+1 (the step about to be won).
+    ld a, (game_map_started)
+    or a
+    jr z, gdtb_step0
+    ld a, (game_map_cursor_step)
+    inc a
+    jr gdtb_step_1based
+gdtb_step0:
+    xor a
+gdtb_step_1based:
+    inc a                              ;; 0-based internally, show 1-based
+    ld l, a
+    ld h, #0
+    ld d, #TOPBAR_PEN
+    call gc_draw_small_number16
+
+    ld a, #TOPBAR_CARD_X
+    ld b, #TOPBAR_Y
+    ld c, a
+    ld de, #0xC000
+    call cpct_getScreenPtr_asm
+    ex de, hl
+    ld hl, #(_s_topbar_icons_0+TOPBAR_ICON_DECK*S_TOPBAR_ICONS_WIDTH*S_TOPBAR_ICONS_HEIGHT)
+    ld c, #S_TOPBAR_ICONS_WIDTH
+    ld b, #S_TOPBAR_ICONS_HEIGHT
+    call cpct_drawSprite_asm
+
+    ld a, #(TOPBAR_CARD_X+S_TOPBAR_ICONS_WIDTH+TOPBAR_ICON_NUM_GAP)
+    ld c, a
+    ld b, #TOPBAR_NUM_Y
+    ld a, (run_deck_count)
+    ld l, a
+    ld h, #0
+    ld d, #TOPBAR_PEN
+    jp gc_draw_small_number16
+
+;;-----------------------------------------------------------------
+;; gc_draw_small_number16 (internal)
+;;   Draws HL (0-9999) with the small-digit font, leading zeros suppressed
+;;   (same convention as gc_word2asc), left to right from (C,B). Erases its
+;;   own footprint first (up to 4 digits) so a shrinking value never
+;;   leaves a stale digit behind.
+;;   Input: HL = value, B = y, C = x, D = colour
+;;   Output: C = x just past the last digit drawn
+;;   Modified: AF, BC, DE, HL
+gc_draw_small_number16:
+    push hl
+    ld a, b
+    ld (gc_tb_y), a
+    ld a, c
+    ld (gc_tb_x), a
+    ld a, d
+    ld (gc_tb_pen), a
+    ld d, #S_SMALL_NUMBERS_HEIGHT
+    ld e, #8                          ;; up to 4 digits, S_SMALL_NUMBERS_
+                                       ;; WIDTH(2) each
+    call gc_erase_row
+    pop hl
+
+    ;; PHASE 1: extract all 4 digits into gc_tb_digits first, pure
+    ;; arithmetic, no drawing — gdsn_count never calls anything that
+    ;; touches HL, so the running remainder survives the whole chain. A
+    ;; first version of this interleaved "extract one digit, draw it"
+    ;; instead, and the draw step (cpct_getScreenPtr_asm +
+    ;; sys_text_draw_small_char_number, both "Modified: ...HL...") clobbered
+    ;; HL out from under the NEXT digit's extraction — real bug hit in
+    ;; testing: the units digit ('0' in "50") silently vanished, since by
+    ;; the time `ld a,l` ran, L no longer held the true remainder.
+    ld bc, #1000
+    call gdsn_count
+    ld (gc_tb_digits+0), a
+    ld bc, #100
+    call gdsn_count
+    ld (gc_tb_digits+1), a
+    ld bc, #10
+    call gdsn_count
+    ld (gc_tb_digits+2), a
+    ld a, l
+    ld (gc_tb_digits+3), a            ;; units — always kept, even if 0
+
+    ;; PHASE 2: draw left to right from the first nonzero digit (leading
+    ;; zeros suppressed, matching gc_word2asc's convention), always
+    ;; through to the units digit. Plain fallthrough cascade — simpler and
+    ;; harder to get wrong than a generic loop for a fixed 4 digits.
+    ld a, (gc_tb_digits+0)
+    or a
+    jr nz, gdsn_from_d0
+    ld a, (gc_tb_digits+1)
+    or a
+    jr nz, gdsn_from_d1
+    ld a, (gc_tb_digits+2)
+    or a
+    jr nz, gdsn_from_d2
+    jr gdsn_from_d3
+gdsn_from_d0:
+    ld a, (gc_tb_digits+0)
+    call gdsn_draw_digit
+gdsn_from_d1:
+    ld a, (gc_tb_digits+1)
+    call gdsn_draw_digit
+gdsn_from_d2:
+    ld a, (gc_tb_digits+2)
+    call gdsn_draw_digit
+gdsn_from_d3:
+    ld a, (gc_tb_digits+3)
+    call gdsn_draw_digit
+
+    ld a, (gc_tb_x)
+    ld c, a
+    ret
+
+;; gdsn_count (internal): counts how many times BC divides out of HL via
+;; repeated subtraction (same technique as gw_digit above) — pure
+;; arithmetic, no drawing. Input: HL = remaining value, BC = divisor.
+;; Output: HL = remainder, A = count (the digit). Modified: AF, BC, HL
+gdsn_count:
+    push bc
+    xor a
+    ld (gc_tb_count), a
+gdsn_count_loop:
+    or a
+    sbc hl, bc
+    jr c, gdsn_count_restore
+    ld a, (gc_tb_count)
+    inc a
+    ld (gc_tb_count), a
+    jr gdsn_count_loop
+gdsn_count_restore:
+    add hl, bc
+    pop bc
+    ld a, (gc_tb_count)
+    ret
+
+;; gdsn_draw_digit (internal): Input: A = digit (0-9). Draws at (gc_tb_x,
+;; gc_tb_y) in gc_tb_pen, then advances gc_tb_x by one digit-width.
+;; Modified: AF, BC, DE, HL
+gdsn_draw_digit:
+    push af                           ;; stash the digit across the address calc
+    ld a, (gc_tb_y)
+    ld b, a
+    ld a, (gc_tb_x)
+    ld c, a
+    ld de, #0xC000
+    call cpct_getScreenPtr_asm
+    ex de, hl                         ;; de = dst
+    ld a, (gc_tb_pen)
+    ld b, a                           ;; b = colour, only safe to set NOW —
+                                       ;; cpct_getScreenPtr_asm needed b=y
+    pop af                            ;; a = digit
+    call sys_text_draw_small_char_number
+    ld a, (gc_tb_x)
+    add a, #S_SMALL_NUMBERS_WIDTH
+    ld (gc_tb_x), a
+    ret
+
+;; gc_tb_draw_glyph (internal, topbar-only — distinct from combat.s's own
+;; gc_draw_small_digit_at below, different signature): Input: A = digit
+;; (0-9, or 10 for the '/' glyph), B = y, C = x. Draws at (C, B) in
+;; TOPBAR_PEN. Output: C = x + S_SMALL_NUMBERS_WIDTH (the caller's next
+;; cursor position — NOT left untouched: it must be computed and stashed
+;; in memory (gc_tb_next_x) BEFORE calling sys_text_draw_small_char_number,
+;; then reloaded into C right before this returns, because THAT function
+;; also clobbers BC (its own documented "Modified: AF, BC, DE, HL, IX") —
+;; a first attempt at this only preserved C across cpct_getScreenPtr_asm's
+;; own clobber and tail-jumped into sys_text_draw_small_char_number, so C
+;; came back garbage anyway, just corrupted by a different callee (real
+;; bug hit in testing: life-max and the step number both landed wrong).
+;; Modified: AF, BC, DE, HL
+gc_tb_draw_glyph:
+    push af                           ;; stash the digit across the address calc
+    ld a, c
+    add a, #S_SMALL_NUMBERS_WIDTH
+    ld (gc_tb_next_x), a              ;; compute+stash the advance NOW, before
+                                       ;; b/c get clobbered by anything below
+    ld de, #0xC000
+    call cpct_getScreenPtr_asm        ;; still uses the ORIGINAL live b=y,c=x
+    ex de, hl                         ;; de = dst
+    ld b, #TOPBAR_PEN
+    pop af                            ;; a = digit, restored
+    call sys_text_draw_small_char_number  ;; also clobbers bc — NOT a tail
+                                           ;; call, so we can fix c up after
+    ld a, (gc_tb_next_x)
+    ld c, a
+    ret

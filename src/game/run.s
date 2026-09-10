@@ -18,12 +18,21 @@
 
 .include "cpctelera.h.s"
 .include "game/run.h.s"
+.include "game/combat.h.s"   ;; sizeof_pc / pc_life / pc_max_life — pc_state lives here
 .include "globals.inc"
 
 ;;
 ;; Start of _DATA area
 ;;
 .area _DATA
+
+;; Player HP/status for the current run. The `pc` struct is defined in
+;; combat.h.s (its 8-byte cbt prefix is what sys_bytecode_run walks), but
+;; life/max_life persist across the whole run (rest heals it, events damage
+;; it) — it is run state, not combat state, so it is allocated here so
+;; game/combat.s can page out as an overlay without taking the player with
+;; it. game_combat_init still (re)initialises it each fight.
+pc_state::            .ds sizeof_pc
 
 run_gold::       .dw 0
 run_level::      .db 1    ;; 1-3 per DESIGN.md — level progression isn't
