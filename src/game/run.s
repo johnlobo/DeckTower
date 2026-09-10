@@ -93,6 +93,14 @@ game_run_init_new::
     ld (run_deck_count), a
     xor a
     ld (run_market_removes), a
+
+    ;; Fresh run = full HP. Zero pc_state's life/max_life so the next
+    ;; game_combat_init sees 0 and resets the player to the starting 50/50
+    ;; (its "just died / never initialised" path). Without this, abandoning
+    ;; a fight with HP left carried that HP into the new run's first fight.
+    xor a
+    ld (pc_state+pc_life), a
+    ld (pc_state+pc_max_life), a
     ret
 
 ;;-----------------------------------------------------------------
