@@ -28,10 +28,11 @@
 nInterrupt:: .db 0
 
 ;;
-;; Start of _CODE_BOOT area — fixed at 0x4000 (see main.s's _CODE_BOOT
-;; comment). int_handler1/sys_system_disable_firmware run before
-;; cpct_setVideoMode_asm disables the lower ROM, so this whole file must
-;; stay at 0x4000+.
+;; Start of _CODE_BOOT area (see main.s's _CODE_BOOT comment). The area is
+;; not pinned; sdld places it after _DATA. int_handler1 and
+;; sys_system_disable_firmware run before cpct_setVideoMode_asm disables the
+;; lower ROM, so this whole file must stay at an always-RAM address (>=
+;; 0x4000) — which _CODE_BOOT's post-_DATA placement satisfies.
 ;;
 .area _CODE_BOOT
 

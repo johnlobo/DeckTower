@@ -53,14 +53,20 @@
 # few modules explicitly tagged _CODE_BOOT). 0x0300 fills the gap that used
 # to be dead zero-padding between the fixed low structures (transparency
 # table, banking stub, ending ~0x213) and the old 0x4000 start — see
-# CLAUDE.md's memory-map notes. _CODE_BOOT (main.s, sys/system.s,
-# sys/mem.s — whatever must run before cpct_setVideoMode_asm disables the
-# lower ROM) is placed separately at 0x4000 via BOOTCODELOC below, since
-# 0x0000-0x3FFF can be paged as ROM and isn't safe to execute from until
-# that point.
+# CLAUDE.md's memory-map notes.
+#
+# _CODE_BOOT (main.s, sys/system.s, sys/mem.s — whatever must run before
+# cpct_setVideoMode_asm disables the lower ROM) is NOT pinned. sdld places
+# it right after _DATA (currently ~0x81B6). Any address >= 0x4000 that is
+# always-RAM works for the "runs before ROM disable" requirement — it does
+# NOT have to be exactly 0x4000. A dead `BOOTCODELOC := 0x4000` used to sit
+# here claiming otherwise; it was never wired into Z80CCLINKARGS (no
+# -Wl-b_CODE_BOOT flag) so it did nothing. If the banking-overlay work
+# (see docs/superpowers/plans/decktower-*.md, "Fase 4") ever needs the
+# 0x4000-0x7FFF window fully free, _CODE_BOOT gets an explicit -Wl-b pin
+# to a high address THEN, deliberately, not by a stale default here.
 PROJNAME    := DeckTower
 Z80CODELOC  := 0x0300
-BOOTCODELOC := 0x4000
 
 ##
 ## Folders 

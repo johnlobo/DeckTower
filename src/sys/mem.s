@@ -104,11 +104,12 @@ _sys_mem_stub_src::
 _sys_mem_stub_end::         ;; _sys_mem_stub_end - _sys_mem_stub_src = 19 bytes
 
 ;;
-;; Start of _CODE_BOOT area — fixed at 0x4000 (see main.s's _CODE_BOOT
-;; comment). sys_mem_init/detect run before cpct_setVideoMode_asm disables
-;; the lower ROM, so this whole file stays at 0x4000+ (bank_in/out/copy_*
-;; too — they're also safe to call later from below 0x4000, but keeping
-;; the whole file together is simpler and their footprint is tiny).
+;; Start of _CODE_BOOT area (see main.s's _CODE_BOOT comment). Not pinned;
+;; sdld places it after _DATA. sys_mem_init/detect run before
+;; cpct_setVideoMode_asm disables the lower ROM, so this whole file stays at
+;; an always-RAM address (bank_in/out/copy_* too — they're also safe to
+;; call later from below 0x4000, but keeping the whole file together is
+;; simpler and their footprint is tiny).
 ;;
 .area _CODE_BOOT
 
@@ -134,19 +135,27 @@ sys_mem_init::
 ;;    This is a plain LDIR with no banking; always safe.
 ;;
 ;;  Step 2 — Detect 128K RAM:
-;;    Write &AA to _smem_test_byte, pinned via its own .area/.org at &7FF0
-;;      — inside &4000–&7FFF, the banking window. That is deliberate.
-;;    Write &55 to SYS_MEM_DET_PATTERN_ADDR (&0213) — outside the window,
-;;      one byte past the installed stub.
-;;    Preserve the byte currently held by extra bank 0 at the test address in
-;;      SYS_MEM_DET_SAVE_ADDR (&0214), also outside the window.
-;;    Call the stub to copy that &55 byte into _smem_test_byte via extra bank 0.
-;;      · While the stub executes: &4000–&7FFF = extra bank 0.
-;;      · DE (_smem_test_byte) is in the window → the write lands IN EXTRA BANK.
-;;      · HL (&0213) is outside the window → reads normal RAM (&55). ✓
-;;      · After stub: normal banking restored, test byte back to normal RAM.
-;;    If _smem_test_byte still holds &AA → extra bank is independent → 128K. ✓
-;;    If it holds &55  → no independent banking → 64K only.
+;;    !!! CURRENTLY A NO-OP — always reports 64K. !!!
+;;    The probe only works if _smem_test_byte lives INSIDE &4000-&7FFF (the
+;;    banking window): the point is that a write to it while a bank is paged
+;;    in lands in the EXTRA bank, not normal RAM. Today _smem_test_byte is a
+;;    plain _DATA byte the linker parks at ~&817E, OUTSIDE the window, so the
+;;    probe write always hits normal RAM and the result is always "64K".
+;;    See the _smem_test_byte comment in the _DATA section above for why it
+;;    is not pinned yet (the window has no free space — _CODE fills it).
+;;    Re-pin it (own ABS area + -Wl-b to a free window address) once the
+;;    banking-overlay work frees space in &4000-&7FFF.
+;;
+;;    Intended algorithm, for when it is re-pinned:
+;;      Write &AA to _smem_test_byte (in-window).
+;;      Write &55 to SYS_MEM_DET_PATTERN_ADDR (&0213) — outside the window.
+;;      Preserve extra-bank-0's byte at the test address in
+;;        SYS_MEM_DET_SAVE_ADDR (&0214), also outside the window.
+;;      Call the stub to copy that &55 into _smem_test_byte via extra bank 0:
+;;        · while the stub runs, &4000-&7FFF = extra bank 0;
+;;        · DE (_smem_test_byte) in-window → write lands in the extra bank;
+;;        · HL (&0213) out-of-window → reads normal RAM (&55). 
+;;      Read back: still &AA → independent extra bank → 128K; &55 → 64K.
 ;;
 ;;  Safe to call repeatedly: both the normal-RAM byte and bank 0 byte used by
 ;;  the probe are restored before return.

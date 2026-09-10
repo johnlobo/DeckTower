@@ -51,7 +51,9 @@ Estado: **en definición**.
 
 Sigue el modelo de `sys/mem.s` de model01: código y lógica en RAM normal, contenido masivo en bancos extra. `sys/mem.s`/`.h.s` ya están implementados (`sys_mem_bank_in/out`, `sys_mem_copy_from_bank/to_bank`, detección de 128K) — **no se usan en ningún sitio del código todavía**. Esta sección documenta el análisis hecho para empezar a usarlos, con datos reales medidos del `.map` del linker (build limpio, 2026-08-20).
 
-**Estado medido en ese momento** (antes de aplicar nada de este plan): `_CODE` 30183 B + `_DATA` 1773 B + `_CODE_BOOT` 295 B = 32251 B, de `&0300` a `&80FA`. De ese total, **sprites = 20328 B (67%)**: cards 9184, enemies 8000, font_chars_0 864, player 640, nodes 576, small_icons 560, pipes 504, small_numbers 100, arrow 119.
+**Estado medido (build actual, `obj/DeckTower.map`)**: `_CODE` 29977 B + `_DATA` 2461 B + `_CODE_BOOT` 298 B, de `&0300` a `&82DF`. Libre `&82E0-&A6FF` = **9248 B** (antes del bloque AMSDOS en `&A700`). De `_CODE`, **assets sin comprimir = 14727 B (49%)**: cards 9744, font_chars_0 846, player 640, nodes 576, small_icons 560, pipes 504, small_numbers 110, arrow 119, topbar_icons 96, g_palette0 16. Los enemigos ya NO van sin comprimir: `enemy_0..7_pack` (ZX7B) = 1075 B, `market_pack` 603, `rest_pack` 438. Solo `cards` es el 33% de `_CODE`.
+
+> **Nota**: la cifra vieja de `&80FA` / cards 9184 / enemies 8000 de más abajo es de agosto 2026 y ya no aplica. El plan vigente para liberar RAM está en `docs/superpowers/plans/decktower-nos-estamos-quedando-cozy-island.md`: saca los assets a bancos vía un loader de arranque + `sys_mem_copy_from_bank` a buffers residentes (NO ejecutar código desde el banco), después desacopla los módulos de pantalla. `_CODE_BOOT` **no está fijado en `&4000`** — sdld lo pone tras `_DATA` (~`&81B6`); el `BOOTCODELOC := 0x4000` que había en `cfg/build_config.mk` estaba muerto (nunca llegaba al linker) y se ha eliminado.
 
 #### Mapa de memoria (dirección física, no banking)
 
