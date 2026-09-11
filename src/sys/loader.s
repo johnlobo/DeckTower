@@ -61,6 +61,12 @@ slsl_next:
     or a
     ret z                              ;; end of table
 
+    ;; re-apply the blackout before CAS IN OPEN too -- confirmed (user
+    ;; observation) that OPEN itself is what resets the Gate Array ink
+    ;; registers (disc motor-on / catalog-search firmware activity), not
+    ;; only DIRECT's raw byte stream. Covers both return points.
+    call sl_blackout_palette
+
     ;; --- CAS IN OPEN ---
     push ix
     ld b, #12                          ;; filename field is fixed 12 chars,
