@@ -82,7 +82,13 @@ _main::
    call sys_loader_seed_banks       ;; seed the 128K banks from disc (firmware alive)
    call sys_system_disable_firmware
 
-    call sys_mem_init
+    ;; NOTE: no second call sys_mem_init here -- sys_loader_seed_banks already
+    ;; installed the stub and determined + set sys_mem_is_128k via its own
+    ;; probe. A second call used to be harmless (before this branch, when
+    ;; _DATA linked outside the banking window), but now that _DATA sits
+    ;; inside 0x4000-0x7FFF, sys_mem_detect's in-window test byte lands in
+    ;; seeded bank-0 art -- a second call corrupted it on every boot. See the
+    ;; loader-banking design spec / final-review.md.
 
     ld c, #0
     call cpct_setVideoMode_asm

@@ -72,9 +72,12 @@ $(eval $(call IMG2SP, CONVERT         , assets/font_chars_0.png , 4, 432, s_font
 $(eval $(call IMG2SP, CONVERT         , assets/small_numbers.png , 4, 5, s_small_numbers, ,))
 $(eval $(call IMG2SP, CONVERT         , assets/arrow.png , 14, 17, s_arrow, ,))
 $(eval $(call IMG2SP, CONVERT         , assets/topbar_icons.png , 6, 8, s_topbar_icons, ,))
-## rest.png / market.png: emitted as raw .bin (both frames concatenated) +
-## .h/.h.s offset constants, NOT C arrays. cfg/compression.mk then ZX7B-packs
-## each .bin (market_pack, rest_pack); the games unpack at runtime into
+## SET_OUTPUT bin below applies to cards/nodes/player/small_icons/enemies too
+## (all 5 are seeded into 128K banks by src/sys/loader.s at boot, not ZX7B-
+## packed — see sl_payload_table), not just rest/market. rest.png / market.png
+## specifically: emitted as raw .bin (both frames concatenated) + .h/.h.s
+## offset constants, NOT C arrays. cfg/compression.mk then ZX7B-packs each
+## .bin (market_pack, rest_pack); the games unpack at runtime into
 ## _zx7_scratch (see src/sys/compression.h.s). Saves ~1.4KB of load image.
 $(eval $(call IMG2SP, SET_OUTPUT      , bin                ))
 $(eval $(call IMG2SP, CONVERT         , assets/cards.png , 16, 42, s_cards, ,))
@@ -83,16 +86,20 @@ $(eval $(call IMG2SP, CONVERT         , assets/player.png , 16, 40, s_player, ,)
 $(eval $(call IMG2SP, CONVERT         , assets/small_icons.png , 8, 10, s_small_icons, ,))
 $(eval $(call IMG2SP, CONVERT         , assets/rest.png , 38, 31, s_rest, ,))
 $(eval $(call IMG2SP, CONVERT         , assets/market.png , 32, 41, s_market, ,))
-## enemies.png: full 25-frame sheet -> one .bin (frames 00..24, 320B each).
-## cfg/compression.mk slices each Level 1 frame (ids 0-7) and ZX7B-packs it
-## individually; combat.s unpacks just the 1-2 on screen into gc_enemy_gfx.
+## enemies.png: full 25-frame sheet -> one .bin (frames 00..24, 320B each),
+## seeded whole into 128K bank 1 at boot (src/sys/loader.s's sl_payload_table,
+## ENEMIES_BANK_OFF). combat.s's gc_unpack_enemy copies just the 1-2 on-screen
+## frames per fight into gc_enemy_gfx via sys_mem_copy_from_bank — no per-frame
+## ZX7B slicing/packing any more (that pipeline was removed in Task 9).
 ## The other 17 frames aren't linked at all until level progression exists.
 $(eval $(call IMG2SP, CONVERT         , assets/enemies.png , 16, 40, s_enemies, ,))
 
-## Reused as-is from DeckHero (see /config/workspace/DeckHero/assets/{nodes,pipes}.png):
+## Reused as-is from DeckHero (see /config/workspace/DeckHero/assets/nodes.png):
 ## nodes 0-4 = room-type icons, node 5 = boss icon (DeckTower repurposes it — DeckHero
 ## used it as a path-marker breadcrumb, which DeckTower's map screen doesn't draw yet).
-## pipes 0-6 = straight/corner connector tiles between map nodes, unused in DeckHero.
+## (DeckHero's pipes.png was also reused at one point but was never actually drawn by
+## DeckTower's map screen — connectors are drawn boxes instead — and was deleted
+## outright in Task 8, along with its CONVERT line here.)
 ##
 ## cards.png (user-authored placeholders): 29 frames, 16x42px each (last row is a
 ## 1px shadow line), order matches game/cards_data.s's ids exactly — 0-2 = starter

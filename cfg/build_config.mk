@@ -126,7 +126,20 @@ DSKINC  := $(OBJDIR)/$(DSK).$(DSKINC_EXT)
 ## -m cpcraw to force raw mode), not in DeckTower's code. DSK/SNA are unaffected
 ## and are what the emulator scripts (cpct_winape/cpct_rvm) actually load.
 ## Re-add $(CDT) here once that's fixed upstream, or if a real .cdt is needed.
-TARGET := $(DSK) $(DSKINC) $(SNA)
+##
+## $(SNA) dropped from TARGET (loader-banking branch, V.217): a .sna snapshot
+## restores RAM + machine state with no disc in the drive and resumes
+## execution wherever it was captured — it never re-runs AMSDOS RUN" from
+## scratch. Since _main's first action is now sys_loader_seed_banks (a disc
+## read for CARDS.BIN etc.), a snapshot taken before or during the seed
+## sequence cannot resume correctly: its first CAS IN OPEN fails with no disc
+## context, hitting sl_disc_error's red-border HALT — the same failure path,
+## and visually identical to, the 64K-machine halt. The DSK/SNA-loading
+## emulator scripts that actually matter for this project use --disk-a= (or
+## cpct_winape -as / cpct_rvm -as), not a raw .sna load, so this costs nothing.
+## Re-add $(SNA) here only if a snapshot workflow that boots past the loader
+## from disc first (e.g. --disk-a= plus a mid-run snapshot) is set up.
+TARGET := $(DSK) $(DSKINC)
 
 ##
 ## OBJS2CLEAN: Additional objects to be removed when running "make clean"
@@ -168,29 +181,52 @@ Z80CCLINKARGS := -mz80 --no-std-crt0 -Wl-u \
                   -Wl-b_ICONS_BUF=0xB7B8 \
                   -l$(CPCT_LIB)
 
-# Two plain REL scratch areas, pinned by the -Wl-b flags above, live in
-# the RAM just above the AMSDOS reserved block (0xA700-0xABFF: drive/user
+# *** _DATA LINKS INSIDE THE 0x4000-0x7FFF BANKING WINDOW. *** Since this
+# branch shrank _CODE (sprite-to-bank migration), plain _DATA lands at
+# ~0x4568-0x4F06, inside the window sys_mem_copy_to/from_bank page banks
+# through. That is safe ONLY because every such call pages a bank in, copies,
+# and pages back out within one DI-protected stub call — nothing reads or
+# writes _DATA while a bank is left paged in. Every bank staging buffer below
+# is therefore its OWN -Wl-b-pinned area, never plain _DATA and never
+# _CODE_BOOT: a plain `.ds` in _DATA for a future bank family (e.g. bank 2
+# market/rest/chest art) would silently read/write into whatever bank is
+# paged in instead of normal RAM — no build error, no link warning, just a
+# sprite drawn from garbage. Keep pinning new buffers the same way.
+#
+# The chain of plain REL scratch areas, pinned by the -Wl-b flags above, live
+# in the RAM just above the AMSDOS reserved block (0xA700-0xABFF: drive/user
 # vars, OPENIN/OPENOUT FCBs, the 512-byte sector buffer at 0xA9B0,
-# directory checksums — CPCWiki "AMSDOS Memory Map"):
+# directory checksums — CPCWiki "AMSDOS Memory Map"), contiguous end to end:
 #
-#   _SCRATCH   0xAC00, 1312 bytes -> 0xB120  (src/sys/compression.s's
-#              _scratch_buf).  Shared by sys/messages.s's banner background
-#              capture (uses the first 1024) AND market/rest/reward sprite-
-#              pack unpacking (uses up to 1312).  Safe to share: those
-#              screens and combat's message banners are never live at the
-#              same time.
-#   _ENEMY_BUF 0xB120, 960 bytes  -> 0xB4E0  (src/game/combat.s's
-#              gc_enemy_gfx — the 2-3 on-screen enemies' decompressed
-#              sprite frames).  Disjoint from _SCRATCH, so a combat turn
-#              banner (which writes into _SCRATCH's first 1024) does not
-#              disturb the enemy frames.
+#   _SCRATCH    0xAC00, 1312 bytes -> 0xB120  (src/sys/compression.s's
+#               _scratch_buf).  Shared by sys/messages.s's banner background
+#               capture (uses the first 1024) AND market/rest/reward sprite-
+#               pack unpacking (uses up to 1312).  Safe to share: those
+#               screens and combat's message banners are never live at the
+#               same time.
+#   _ENEMY_BUF  0xB120, 960 bytes  -> 0xB4E0  (src/game/combat.s's
+#               gc_enemy_gfx — the 2-3 on-screen enemies' decompressed
+#               sprite frames).  Disjoint from _SCRATCH, so a combat turn
+#               banner (which writes into _SCRATCH's first 1024) does not
+#               disturb the enemy frames.
+#   _CARD_BUF   0xB4E0, 336 bytes  -> 0xB630  (gc_draw_card's per-frame
+#               unpack staging, bank 0 CARDS payload).
+#   _PLAYER_BUF 0xB630, 320 bytes  -> 0xB770  (combat.s player sprite
+#               unpack staging, bank 0 PLAYER payload).
+#   _NODES_BUF  0xB770, 72 bytes   -> 0xB7B8  (map.s node icon unpack
+#               staging, bank 1 NODES payload).
+#   _ICONS_BUF  0xB7B8, 40 bytes   -> 0xB7E0  (combat.s small-icon unpack
+#               staging, bank 0 ICONS payload).  Chain ends at 0xB7E0.
 #
-#   *** HARD-CODED ADJACENT ADDRESSES. ***  _ENEMY_BUF starts at
-#   0xAC00 + 1312 = 0xB120.  If _SCRATCH ever grows past 1312 (a 3-icon
-#   market screen, a bigger message buffer), bump -Wl-b_ENEMY_BUF to
-#   match or the two silently overlap.  Stack (SP left by firmware
-#   ~0xBFF8) then has 0xB4E0..0xBFF8 ~= 2.8KB — unmeasured, watch it if
-#   more buffers get chained here.
+#   *** HARD-CODED ADJACENT ADDRESSES, THE WHOLE CHAIN. ***  Each buffer
+#   starts exactly where the previous one ends — _ENEMY_BUF at
+#   0xAC00 + 1312 = 0xB120, and so on through _ICONS_BUF. If any buffer ever
+#   grows, every -Wl-b address after it in the chain must be bumped to match,
+#   or two buffers silently overlap. If a new buffer is ever inserted, keep
+#   the chain contiguous — insert it in place and re-pin everything after it,
+#   don't just tack it onto the end with a gap. Stack (SP left by firmware
+#   ~0xBFF8) then has 0xB7E0..0xBFF8 ~= 2.07KB clear — unmeasured margin,
+#   watch it if more buffers get chained here.
 #
 # 0xAC00 was tried once before (commit 132c979) and failed at runtime
 # (card sprites stopped drawing); that attempt predated knowing the

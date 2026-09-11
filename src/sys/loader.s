@@ -9,6 +9,7 @@
 
 .include "cpctelera.h.s"
 .include "sys/loader.h.s"
+.include "sys/mem.h.s"
 .include "globals.inc"
 
 .area _CODE_BOOT
@@ -116,14 +117,20 @@ sl_payload_table:
 
 ;;-----------------------------------------------------------------------------
 ;; sl_probe_128k (internal)
-;;   sys_mem_detect is a no-op (its test byte lands outside the window -- see
-;;   sys/mem.s). Probe here instead, in-window, save/restore: stash the byte
-;;   at 0x4000 (start of _CODE), write 0xAA there, use the stub to copy a
-;;   0x55 byte INTO bank 0 at 0x4000, read 0x4000 back from normal RAM.
+;;   Probe here, in-window, save/restore: stash the byte at 0x4000 (start of
+;;   _CODE), write 0xAA there, use the stub to copy a 0x55 byte INTO bank 0
+;;   at 0x4000, read 0x4000 back from normal RAM.
 ;;     0xAA still there -> the bank write went somewhere independent -> 128K
 ;;     0x55            -> bank aliases normal RAM -> 64K
 ;;   Restores the saved byte either way. On 64K: red border + HALT.
 ;;   Sets sys_mem_is_128k on success.
+;;   The 0x55 source byte for sys_mem_copy_to_bank lives at
+;;   SYS_MEM_DET_PATTERN_ADDR (0x0213, sys/mem.h.s) -- fixed low RAM outside
+;;   the 0x4000-0x7FFF banking window, reserved for exactly this purpose (see
+;;   sys_mem_detect's docstring in sys/mem.s for the identical technique).
+;;   MUST run before sl_seed_loop -- it writes bank 0 offset 0x4000 (window
+;;   address) i.e. bank 0 byte 0 and does not restore it; sl_seed_loop
+;;   overwrites that byte for real right after with CARDS.BIN's actual data.
 ;;   Modified: AF, BC, DE, HL
 ;;-----------------------------------------------------------------------------
 sl_probe_128k:
@@ -136,11 +143,11 @@ sl_probe_128k:
     ld (0x4000), a                    ;; marker in normal RAM
 
     ld a, #0x55
-    ld (sl_probe_src), a
+    ld (SYS_MEM_DET_PATTERN_ADDR), a
     ld a, #1
     ld (sys_mem_is_128k), a           ;; force so copy_to_bank will act
     xor a                             ;; bank 0
-    ld hl, #sl_probe_src              ;; source (normal RAM, outside window)
+    ld hl, #SYS_MEM_DET_PATTERN_ADDR  ;; source (normal RAM, outside window)
     ld de, #0x4000                    ;; dest offset -> window address 0x4000
     ld bc, #1
     call sys_mem_copy_to_bank         ;; writes 0x55 into bank 0 at 0x4000
@@ -170,7 +177,6 @@ slp_128k:
     ret
 
 sl_saved_4000: .db 0
-sl_probe_src:  .db 0
 
 ;;-----------------------------------------------------------------------------
 ;; sl_blackout_palette (internal)

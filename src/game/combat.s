@@ -387,7 +387,10 @@ gue_slot_done:
     ex de, hl                        ;; de = dest = gc_enemy_gfx + slot*320
     push de                          ;; save dest across the source-offset calc
 
-    ;; hl = id * S_ENEMY_FRAME_BYTES (id is 0..7, so <= 0x8C0)
+    ;; hl = id * S_ENEMY_FRAME_BYTES (arithmetic supports ids 0..24, the full
+    ;; enemies.bin sheet; only ids 0-7 are currently backed by real Level 1
+    ;; enemy data -- the rest are placeholder frames, unused until level
+    ;; progression exists)
     ld hl, #0
     ld de, #S_ENEMY_FRAME_BYTES
     ld a, b

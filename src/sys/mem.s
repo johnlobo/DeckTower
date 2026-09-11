@@ -46,6 +46,17 @@ _smem_test_save:    .db 0       ;; saves the original value of the test byte
 ;; be properly re-pinned.
 _smem_test_byte:    .db 0
 
+;; LANDMINE NOTE (loader-banking branch, V.217): as of this branch, plain
+;; _DATA (this byte included) links INSIDE 0x4000-0x7FFF -- it moved there
+;; once _CODE shrank from the sprite-to-bank migration. That's safe ONLY
+;; because nothing here leaves a bank paged in while touching _DATA: every
+;; sys_mem_copy_to/from_bank call pages in, copies, and pages back out
+;; within one DI-protected stub call. Future code that pages a bank in and
+;; leaves it in for an extended operation (sys_mem_bank_in/sys_mem_bank_out,
+;; already documented as unsafe to call from inside the window) must not do
+;; so while _DATA might be read or written, or normal-RAM variables will
+;; silently read/write into whatever bank is paged in instead.
+
 .area _DATA
 
 ;;------------------------------------------------------------------------------
