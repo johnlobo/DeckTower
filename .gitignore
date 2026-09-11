@@ -10,6 +10,7 @@ src/assets/sprites/rest.h
 src/assets/sprites/rest_pack.h
 src/assets/sprites/enemies.h
 src/assets/sprites/cards.h
+src/assets/sprites/player.h
 src/assets/sprites/enemy_*_pack.h
 # enemy_N.bin slices live under obj/ (see cfg/compression.mk) so BIN2C
 # doesn't pick them up; obj/ is already ignored above.

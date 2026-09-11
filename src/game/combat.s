@@ -22,6 +22,7 @@
 .include "game/enemies_data.h.s" ;; ENEMY_L1_* ranges, for enemy selection below
 .include "game/cards_data.h.s"   ;; CARD_UPGRADED_BIT/CARD_ID_MASK/CARD_OVERLAY_FRAME, for gc_draw_card
 .include "sys/messages.h.s"      ;; MSG_Y/MSG_H, for the victory/defeat hint line
+.include "game/ui.h.s"           ;; PLAYER_BANK / PLAYER_BANK_OFF / S_PLAYER_FRAME_BYTES
 .include "globals.inc"
 
 ;;
@@ -146,6 +147,13 @@ gc_turn_s_end:     .asciz "END OF TURN"
 ;; first 1024B) leaves these frames intact.
 .area _ENEMY_BUF
 gc_enemy_gfx: .ds COMBAT_MAX_ENEMIES * S_ACTOR_WIDTH * S_ACTOR_HEIGHT
+
+;; _player_buf -- resident 320-byte staging buffer for the player sprite
+;; (player.png frame 0), copied out of extra-RAM PLAYER_BANK by
+;; game_combat_draw_actors. Own area so build_config.mk can pin it with
+;; -Wl-b_PLAYER_BUF (0xB630).
+.area _PLAYER_BUF
+_player_buf:: .ds S_PLAYER_FRAME_BYTES
 
 ;;
 ;; Start of _CODE area
@@ -858,8 +866,20 @@ game_combat_draw_actors::
     ld c, #PLAYER_X
     ld de, #0xC000
     call cpct_getScreenPtr_asm
-    ex de, hl
-    ld hl, #_s_player_0
+    ex de, hl                     ;; DE = screen dest
+
+    ;; player frame 0 art lives in extra-RAM PLAYER_BANK — copy it into the
+    ;; resident _player_buf first. sys_mem_copy_from_bank clobbers DE, so
+    ;; stash the screen dest across the call (cf. gc_draw_card).
+    push de
+    ld hl, #(0x4000 + PLAYER_BANK_OFF)
+    ld de, #_player_buf
+    ld bc, #S_PLAYER_FRAME_BYTES
+    ld a, #PLAYER_BANK
+    call sys_mem_copy_from_bank
+    pop de
+
+    ld hl, #_player_buf
     ld c, #S_ACTOR_WIDTH
     ld b, #S_ACTOR_HEIGHT
     call cpct_drawSprite_asm

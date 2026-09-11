@@ -50,6 +50,15 @@ slsl_next:
     ld de, #LOADER_HDRBUF_ADDR
     call 0xBC77                        ;; CAS IN OPEN
     jr nc, sl_disc_error               ;; carry clear = failed
+
+    ;; guard: the OPEN-reported length (BC) must fit the 14 KB staging window
+    ;; at 0xC000 before CAS IN DIRECT streams it there. len > LOADER_STAGE_MAX
+    ;; would overrun past 0xF800 into the header buffer / firmware -> abort.
+    ld hl, #LOADER_STAGE_MAX
+    or a                               ;; clear carry
+    sbc hl, bc                         ;; carry set if BC > LOADER_STAGE_MAX
+    jr c, sl_disc_error
+
     push bc                            ;; save logical length
 
     ;; --- CAS IN DIRECT to the staging buffer ---
@@ -91,6 +100,9 @@ sl_payload_table:
     .ascii "CARDS.BIN   "
     .db 0                              ;; bank 0
     .dw 0x0000                         ;; offset 0
+    .ascii "PLAYER.BIN  "
+    .db 0                              ;; bank 0
+    .dw 0x2800                         ;; offset (after CARDS' 9744 B)
     .db 0                              ;; terminator
 
 ;;-----------------------------------------------------------------------------

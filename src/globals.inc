@@ -199,8 +199,8 @@
 ;; sys/compression.h.s. market_pack = market.png frames 0,1; rest_pack =
 ;; rest.png frames 0,1. Unpacked at runtime into _scratch_buf.
 
-;; assets (actors)
-.globl _s_player_0
+;; assets (actors) -- player frame 0 staged from extra RAM bank 0 by game_combat_draw_actors
+.globl _player_buf
 ;; Level 1 enemy sprites — one ZX7B pack per frame (cfg/compression.mk),
 ;; unpacked on demand into combat.s's gc_enemy_gfx. See sys/compression.h.s.
 .globl _enemy_0_pack_end
