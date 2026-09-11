@@ -23,7 +23,75 @@ sys_loader_seed_banks::
     call sl_blackout_palette
     call sl_probe_128k
     call sl_reconnect_amsdos
+    call sl_seed_loop
     ret
+
+;;-----------------------------------------------------------------------------
+;; sl_seed_loop (internal)
+;;   Walk sl_payload_table. Each row: 12-byte AMSDOS filename, 1 byte bank,
+;;   2 bytes dest offset in bank. A zero first byte ends the table.
+;;   Modified: AF, BC, DE, HL, IX
+;;-----------------------------------------------------------------------------
+SL_ROW_BYTES = 15
+
+sl_seed_loop:
+    ld ix, #sl_payload_table
+slsl_next:
+    ld a, 0(ix)
+    or a
+    ret z                              ;; end of table
+
+    ;; --- CAS IN OPEN ---
+    push ix
+    ld b, #12                          ;; filename field is fixed 12 chars,
+                                       ;; trailing spaces are fine for AMSDOS
+    push ix
+    pop hl                             ;; hl -> filename
+    ld de, #LOADER_HDRBUF_ADDR
+    call 0xBC77                        ;; CAS IN OPEN
+    jr nc, sl_disc_error               ;; carry clear = failed
+    push bc                            ;; save logical length
+
+    ;; --- CAS IN DIRECT to the staging buffer ---
+    ld hl, #LOADER_STAGE_ADDR
+    call 0xBC83                        ;; CAS IN DIRECT
+    call 0xBC7A                        ;; CAS IN CLOSE
+
+    ;; --- copy staging -> bank ---
+    pop bc                             ;; bc = length
+    pop ix                             ;; ix -> current row
+    ld a, 12(ix)                       ;; bank
+    ld l, 13(ix)
+    ld h, 14(ix)                       ;; hl = dest offset
+    ld de, #0x4000
+    add hl, de
+    ex de, hl                          ;; de = 0x4000 + offset (dest in bank)
+    ld hl, #LOADER_STAGE_ADDR          ;; source (normal RAM, outside window)
+    call sys_mem_copy_to_bank
+    jr c, sl_disc_error
+
+    ld de, #SL_ROW_BYTES
+    add ix, de
+    jr slsl_next
+
+sl_disc_error:
+    ld bc, #LOADER_GA_PORT
+    ld a, #0x10
+    out (c), a
+    ld a, #0x4C                        ;; bright red border
+    out (c), a
+    di
+slde_hang:
+    halt
+    jr slde_hang
+
+;;  filename: 12 bytes, space-padded (AMSDOS 8.3 with the dot). bank: 1 byte.
+;;  offset: 2 bytes little-endian.
+sl_payload_table:
+    .ascii "CARDS.BIN   "
+    .db 0                              ;; bank 0
+    .dw 0x0000                         ;; offset 0
+    .db 0                              ;; terminator
 
 ;;-----------------------------------------------------------------------------
 ;; sl_probe_128k (internal)

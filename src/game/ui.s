@@ -248,6 +248,7 @@ gdc_off_done:
     call sys_mem_copy_from_bank
 
     ld hl, #_card_buf
+    ld de, (gc_draw_card_dst)          ;; DE was clobbered by sys_mem_copy_from_bank
     ld c, #S_CARDS_WIDTH
     ld b, #S_CARDS_HEIGHT
     call cpct_drawSprite_asm

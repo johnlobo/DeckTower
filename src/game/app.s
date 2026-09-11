@@ -12,7 +12,7 @@
 
 .area _DATA
 
-_game_version_string: .asciz " DECKTOWER V.211"
+_game_version_string: .asciz " DECKTOWER V.212"
 
 ;; 0 = map screen, 1 = combat screen. Space on the map switches to combat
 ;; (TEMP: always the same placeholder fight — no map->combat wiring per node
