@@ -25,6 +25,25 @@ sys_loader_seed_banks::
     call sl_probe_128k
     call sl_reconnect_amsdos
     call sl_seed_loop
+    call sl_clear_screen
+    ret
+
+;;-----------------------------------------------------------------------------
+;; sl_clear_screen (internal)
+;;   Zeroes 0xC000-0xFFFF (screen RAM), which the seed loop used as staging
+;;   for every payload's raw bytes (see LOADER_STAGE_ADDR). Without this, the
+;;   staging area is left holding whatever the LAST payload's raw file bytes
+;;   were — visible as coloured noise for one frame if the palette blackout
+;;   and the real palette load (game_app_init's _g_palette0) ever race each
+;;   other (user-reported: "basura en pantalla antes de GAME LOADED").
+;;   Modified: AF, BC, DE, HL
+;;-----------------------------------------------------------------------------
+sl_clear_screen:
+    ld hl, #0xC000
+    ld de, #0xC001
+    ld bc, #0x3FFF
+    ld (hl), #0
+    ldir
     ret
 
 ;;-----------------------------------------------------------------------------

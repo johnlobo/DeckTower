@@ -4,7 +4,7 @@
 
 #include <types.h>
 #define S_FONT_0_W 2
-#define S_FONT_0_H 423
-extern const u8 s_font_0[2 * 423];
+#define S_FONT_0_H 432
+extern const u8 s_font_0[2 * 432];
 
 #endif
