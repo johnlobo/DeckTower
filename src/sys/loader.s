@@ -81,6 +81,16 @@ slsl_next:
 
     push bc                            ;; save logical length
 
+    ;; re-apply the blackout right before every DIRECT read: on real hardware
+    ;; (slower/more realistic disc timing than the dev emulator, where this
+    ;; was first "confirmed fine" too quickly to catch it) AMSDOS's own disc
+    ;; activity was observed to undo the one-shot blackout done earlier in
+    ;; sys_loader_seed_banks, so the raw file bytes streaming into
+    ;; LOADER_STAGE_ADDR (0xC000, screen RAM) became visible for a moment —
+    ;; user-reported. Cheap (a few dozen OUT instructions) — do it every time
+    ;; rather than track down which exact firmware call was responsible.
+    call sl_blackout_palette
+
     ;; --- CAS IN DIRECT to the staging buffer ---
     ld hl, #LOADER_STAGE_ADDR
     call 0xBC83                        ;; CAS IN DIRECT
