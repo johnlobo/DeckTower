@@ -94,7 +94,17 @@ slsl_next::
     ;; --- CAS IN DIRECT to the staging buffer ---
     ld hl, #LOADER_STAGE_ADDR
     call 0xBC83                        ;; CAS IN DIRECT
+
+    ;; DIRECT itself also resets the GA ink registers (user-confirmed on
+    ;; real hardware) -- without this, the palette stays broken from
+    ;; right after DIRECT returns through CLOSE and into the NEXT file's
+    ;; OPEN, since the only other blackout call is the one above (runs
+    ;; BEFORE this DIRECT, not after). Close that whole window here.
+    call sl_blackout_palette
+
     call 0xBC7A                        ;; CAS IN CLOSE
+    call sl_blackout_palette           ;; belt-and-braces: CLOSE not yet
+                                       ;; confirmed innocent either
 
     ;; --- copy staging -> bank ---
     pop bc                             ;; bc = length
