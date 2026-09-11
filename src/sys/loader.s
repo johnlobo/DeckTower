@@ -109,6 +109,9 @@ sl_payload_table:
     .ascii "ENEMIES.BIN "
     .db 1                              ;; bank 1
     .dw 0x0000                         ;; in-bank offset -> window 0x4000
+    .ascii "ICONS.BIN   "
+    .db 0                              ;; bank 0
+    .dw 0x2C00                         ;; in-bank offset (after PLAYER's 640 B, 0x2A80)
     .db 0                              ;; terminator
 
 ;;-----------------------------------------------------------------------------

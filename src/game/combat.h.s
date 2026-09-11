@@ -245,6 +245,19 @@ S_ACTOR_HEIGHT = 40   ;; px
 ENEMIES_BANK     = 1        ;; extra RAM bank enemies.bin is seeded into
 ENEMIES_BANK_OFF = 0x0000   ;; in-bank offset -> banking window 0x4000
 S_ENEMY_FRAME_BYTES = S_ACTOR_WIDTH*S_ACTOR_HEIGHT   ;; 320
+
+;; Combat HUD status-badge icons (assets/sprites/small_icons.bin, 14 frames
+;; x S_SMALL_ICONS_WIDTH*S_SMALL_ICONS_HEIGHT B) are seeded whole into
+;; extra-RAM bank 0 at boot (sl_payload_table, src/sys/loader.s), after
+;; PLAYER's 640 B. gc_draw_status_icon and the intention-icon draw both copy
+;; the selected frame out into the resident _icons_buf before blitting it.
+ICONS_BANK     = 0          ;; extra RAM bank small_icons.bin is seeded into
+ICONS_BANK_OFF = 0x2C00     ;; in-bank offset -> banking window 0x6C00
+;; S_SMALL_ICONS_WIDTH(4) * S_SMALL_ICONS_HEIGHT(10) — those constants live
+;; in config.h.s, included (via globals.inc) only AFTER this header in
+;; combat.s's include order, so this can't be a derived expression here
+;; (same cross-header ordering issue as ui.h.s's S_PLAYER_FRAME_BYTES).
+S_SMALL_ICONS_FRAME_BYTES = 40
 PLAYER_X = 12   ;; bytes (8px closer to centre than the original 8, per user direction)
 PLAYER_Y = 45   ;; px, below the HUD lines, above the card fan
 ENEMY_X  = 56   ;; bytes (8px closer to centre than the original 60) —

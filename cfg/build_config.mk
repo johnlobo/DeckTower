@@ -165,6 +165,7 @@ Z80CCLINKARGS := -mz80 --no-std-crt0 -Wl-u \
                   -Wl-b_CARD_BUF=0xB4E0 \
                   -Wl-b_PLAYER_BUF=0xB630 \
                   -Wl-b_NODES_BUF=0xB770 \
+                  -Wl-b_ICONS_BUF=0xB7B8 \
                   -l$(CPCT_LIB)
 
 # Two plain REL scratch areas, pinned by the -Wl-b flags above, live in
@@ -271,3 +272,8 @@ obj/dsk/NODES.BIN.$(DSKINC_EXT): src/assets/sprites/nodes.bin
 # src/assets/sprites/enemies.bin) to be re-added to the DSK whenever the
 # generated file changes (the img2sp bin CONVERT of assets/enemies.png).
 obj/dsk/ENEMIES.BIN.$(DSKINC_EXT): src/assets/sprites/enemies.bin
+
+# Force the ICONS.BIN payload (dsk/ICONS.BIN symlink -> generated
+# src/assets/sprites/small_icons.bin) to be re-added to the DSK whenever the
+# generated file changes (the img2sp bin CONVERT of assets/small_icons.png).
+obj/dsk/ICONS.BIN.$(DSKINC_EXT): src/assets/sprites/small_icons.bin

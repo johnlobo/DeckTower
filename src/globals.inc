@@ -202,9 +202,10 @@
 ;; assets (actors) -- player frame 0 staged from extra RAM bank 0 by game_combat_draw_actors
 .globl _player_buf
 
-;; assets (HUD)
+;; assets (HUD) -- one status-badge icon frame staged from extra RAM bank 0
+;; by gc_draw_status_icon / the intention-icon draw (game/combat.s)
+.globl _icons_buf
 .globl _s_small_numbers_00
-.globl _s_small_icons_00
 .globl _s_arrow
 .globl _s_topbar_icons_0
 

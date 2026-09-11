@@ -156,6 +156,13 @@ gc_enemy_gfx: .ds COMBAT_MAX_ENEMIES * S_ACTOR_WIDTH * S_ACTOR_HEIGHT
 .area _PLAYER_BUF
 _player_buf:: .ds S_PLAYER_FRAME_BYTES
 
+;; _icons_buf -- resident 40-byte staging buffer for one status-badge icon
+;; frame (small_icons.bin), copied out of extra-RAM ICONS_BANK by
+;; gc_draw_status_icon and the intention-icon draw. Own area so
+;; build_config.mk can pin it with -Wl-b_ICONS_BUF (0xB7B8).
+.area _ICONS_BUF
+_icons_buf:: .ds S_SMALL_ICONS_FRAME_BYTES
+
 ;;
 ;; Start of _CODE area
 ;;
@@ -1739,16 +1746,31 @@ gc_draw_status_icon:
     ld de, #0xC000
     call cpct_getScreenPtr_asm      ;; hl = addr (uses the b,c set by caller)
     ex de, hl                       ;; de = dst
-    ld hl, #_s_small_icons_00
+    push de                         ;; save screen dest across the bank copy
+
+    ;; icon art lives in extra-RAM ICONS_BANK — copy the selected frame
+    ;; into the resident _icons_buf first. sys_mem_copy_from_bank clobbers
+    ;; DE, so the screen dest was stashed above (cf. gc_draw_card).
+    ld hl, #0
+    ld de, #S_SMALL_ICONS_FRAME_BYTES
     ld a, (gc_stat_icon)
-    ld bc, #(S_SMALL_ICONS_WIDTH*S_SMALL_ICONS_HEIGHT)
-gdsi_loop:
     or a
-    jr z, gdsi_done
-    add hl, bc
+    jr z, gdsi_off_done
+gdsi_off_loop:
+    add hl, de
     dec a
-    jr gdsi_loop
-gdsi_done:
+    jr nz, gdsi_off_loop
+gdsi_off_done:
+    ld de, #(0x4000 + ICONS_BANK_OFF)
+    add hl, de                      ;; hl = banking-window addr of this frame
+
+    ld de, #_icons_buf
+    ld bc, #S_SMALL_ICONS_FRAME_BYTES
+    ld a, #ICONS_BANK
+    call sys_mem_copy_from_bank
+
+    pop de                          ;; de = screen dest (restored)
+    ld hl, #_icons_buf
     ld c, #S_SMALL_ICONS_WIDTH
     ld b, #S_SMALL_ICONS_HEIGHT
     call cpct_drawSprite_asm
@@ -2894,16 +2916,31 @@ gdoi_build:
     ld de, #0xC000
     call cpct_getScreenPtr_asm
     ex de, hl
-    ld hl, #_s_small_icons_00
+    push de                         ;; save screen dest across the bank copy
+
+    ;; icon art lives in extra-RAM ICONS_BANK — copy the selected frame
+    ;; into the resident _icons_buf first. sys_mem_copy_from_bank clobbers
+    ;; DE, so the screen dest was stashed above (cf. gc_draw_card).
+    ld hl, #0
+    ld de, #S_SMALL_ICONS_FRAME_BYTES
     ld a, (gc_stat_icon)
-    ld bc, #(S_SMALL_ICONS_WIDTH*S_SMALL_ICONS_HEIGHT)
-gdoi_icon_loop:
     or a
-    jr z, gdoi_icon_done
-    add hl, bc
+    jr z, gdoi_off_done
+gdoi_off_loop:
+    add hl, de
     dec a
-    jr gdoi_icon_loop
-gdoi_icon_done:
+    jr nz, gdoi_off_loop
+gdoi_off_done:
+    ld de, #(0x4000 + ICONS_BANK_OFF)
+    add hl, de                      ;; hl = banking-window addr of this frame
+
+    ld de, #_icons_buf
+    ld bc, #S_SMALL_ICONS_FRAME_BYTES
+    ld a, #ICONS_BANK
+    call sys_mem_copy_from_bank
+
+    pop de                          ;; de = screen dest (restored)
+    ld hl, #_icons_buf
     ld c, #S_SMALL_ICONS_WIDTH
     ld b, #S_SMALL_ICONS_HEIGHT
     call cpct_drawSprite_asm
