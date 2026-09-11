@@ -83,6 +83,13 @@ MAP_Y_OFFSET = 28               ;; pixels — top of the topmost (boss) row.
 S_NODES_WIDTH  = 6   ;; bytes (12px, mode 0)
 S_NODES_HEIGHT = 12  ;; px
 
+;; nodes.png sprite sheet lives in extra-RAM bank 1 (NODES.BIN, seeded by
+;; sys_loader_seed_banks). game_map_render_node copies the one needed 72-byte
+;; frame out into the resident _nodes_buf before blitting it.
+NODES_BANK          = 1
+NODES_BANK_OFF      = 0x2000   ;; in-bank offset -> banking window 0x6000
+S_NODES_FRAME_BYTES = 72       ;; S_NODES_WIDTH(6) * S_NODES_HEIGHT(12)
+
 ;; nodes_7 (the "footprint" sprite) is reserved for marking the visited path,
 ;; same as DeckHero's man_map_draw_game_path — NOT used as a room-type icon.
 ;; nodes_6 is the dedicated boss sprite. NODE_BOSS (the logical type id, 8) is

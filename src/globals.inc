@@ -136,8 +136,8 @@
 .globl game_map_get_target_type
 
 ;; assets (sprites, generated from assets/*.png by cfg/image_conversion.mk)
-.globl _s_nodes_0
-.globl _s_pipes_0
+;; node icons (nodes.png) staged from extra RAM bank 1 by game_map_render_node
+.globl _nodes_buf
 .globl _s_font_0
 .globl _g_palette0
 

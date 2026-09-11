@@ -103,6 +103,10 @@ sl_payload_table:
     .ascii "PLAYER.BIN  "
     .db 0                              ;; bank 0
     .dw 0x2800                         ;; offset (after CARDS' 9744 B)
+    .ascii "NODES.BIN   "
+    .db 1                              ;; bank 1 (first payload in bank 1;
+                                       ;; ENEMIES will take 0x0000 in Task 9)
+    .dw 0x2000                         ;; in-bank offset -> window 0x6000
     .db 0                              ;; terminator
 
 ;;-----------------------------------------------------------------------------

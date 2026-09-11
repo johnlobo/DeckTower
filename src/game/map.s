@@ -66,6 +66,13 @@ gmrc_tgt_x: .db 0
 GAP_HEIGHT = MAP_ROW_SPACING-S_NODES_HEIGHT-4
 GAP_HALF   = GAP_HEIGHT/2
 
+
+;; _nodes_buf -- resident 72-byte staging buffer for one node-icon frame
+;; (nodes.png), copied out of extra-RAM NODES_BANK by game_map_render_node.
+;; Own area so build_config.mk can pin it with -Wl-b_NODES_BUF (0xB770).
+.area _NODES_BUF
+_nodes_buf:: .ds S_NODES_FRAME_BYTES
+
 ;;
 ;; Start of _CODE area
 ;;
@@ -433,15 +440,28 @@ gmrn_branch_set:
     jr nz, gmrn_icon_ok
     ld a, #NODE_BOSS_ICON           ;; no dedicated boss sprite yet — see map.h.s
 gmrn_icon_ok:
-    ld hl, #_s_nodes_0
-    ld bc, #(S_NODES_WIDTH*S_NODES_HEIGHT)
-gmrn_loop:
+    ;; select frame A of the node-icon sheet out of extra-RAM NODES_BANK.
+    ;; hl = A * S_NODES_FRAME_BYTES  (A = 0..8, so <= 0x240)
+    ld hl, #0
+    ld bc, #S_NODES_FRAME_BYTES
     or a
-    jr z, gmrn_done
+    jr z, gmrn_off_done
+gmrn_off_loop:
     add hl, bc
     dec a
-    jr gmrn_loop
-gmrn_done:
+    jr nz, gmrn_off_loop
+gmrn_off_done:
+    ld bc, #(0x4000 + NODES_BANK_OFF)
+    add hl, bc                     ;; hl = banking-window addr of this frame
+
+    push de                        ;; icon screen dest — sys_mem_copy_from_bank clobbers DE
+    ld de, #_nodes_buf
+    ld bc, #S_NODES_FRAME_BYTES
+    ld a, #NODES_BANK
+    call sys_mem_copy_from_bank
+    pop de
+
+    ld hl, #_nodes_buf
     ld c, #S_NODES_WIDTH
     ld b, #S_NODES_HEIGHT
     call cpct_drawSprite_asm
