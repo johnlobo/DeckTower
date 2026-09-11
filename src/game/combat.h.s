@@ -236,11 +236,15 @@ COMBAT_HUD_Y  = 86   ;; px, badge row — just under the actor sprites (bottom=8
 S_ACTOR_WIDTH  = 8    ;; bytes (16px, mode 0)
 S_ACTOR_HEIGHT = 40   ;; px
 
-;; Enemy sprites are stored ZX7B-compressed, one pack per frame
-;; (cfg/compression.mk). combat.s's gc_enemy_gfx holds only the frames for
-;; the enemies currently on screen (one 320-byte slot per ec_state slot),
-;; unpacked by gci_init_enemy_slot. gc_draw_enemy_sprite takes a SLOT
-;; index now, not an enemy id.
+;; Enemy sprites (assets/sprites/enemies.bin, 25 frames x 320 B) are seeded
+;; whole into extra-RAM bank 1 at boot (sl_payload_table, src/sys/loader.s).
+;; combat.s's gc_enemy_gfx holds only the frames for the enemies currently
+;; on screen (one 320-byte slot per ec_state slot), copied in by
+;; gci_init_enemy_slot -> gc_unpack_enemy (a plain bank copy, no
+;; decompression). gc_draw_enemy_sprite takes a SLOT index, not an enemy id.
+ENEMIES_BANK     = 1        ;; extra RAM bank enemies.bin is seeded into
+ENEMIES_BANK_OFF = 0x0000   ;; in-bank offset -> banking window 0x4000
+S_ENEMY_FRAME_BYTES = S_ACTOR_WIDTH*S_ACTOR_HEIGHT   ;; 320
 PLAYER_X = 12   ;; bytes (8px closer to centre than the original 8, per user direction)
 PLAYER_Y = 45   ;; px, below the HUD lines, above the card fan
 ENEMY_X  = 56   ;; bytes (8px closer to centre than the original 60) —

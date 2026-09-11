@@ -266,3 +266,8 @@ obj/dsk/PLAYER.BIN.$(DSKINC_EXT): src/assets/sprites/player.bin
 # src/assets/sprites/nodes.bin) to be re-added to the DSK whenever the
 # generated file changes (the img2sp bin CONVERT of assets/nodes.png).
 obj/dsk/NODES.BIN.$(DSKINC_EXT): src/assets/sprites/nodes.bin
+
+# Force the ENEMIES.BIN payload (dsk/ENEMIES.BIN symlink -> generated
+# src/assets/sprites/enemies.bin) to be re-added to the DSK whenever the
+# generated file changes (the img2sp bin CONVERT of assets/enemies.png).
+obj/dsk/ENEMIES.BIN.$(DSKINC_EXT): src/assets/sprites/enemies.bin

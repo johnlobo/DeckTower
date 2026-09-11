@@ -134,10 +134,11 @@ gc_turn_s_player::  .asciz "PLAYER TURN"
 gc_turn_s_enemy:   .asciz "ENEMY TURN"
 gc_turn_s_end:     .asciz "END OF TURN"
 
-;; Decompressed enemy sprites — one S_ACTOR_WIDTH*S_ACTOR_HEIGHT (320-byte)
-;; slot per ec_state slot, filled by gci_init_enemy_slot from each enemy's
-;; own _enemy_<id>_pack. gc_draw_enemy_sprite blits slot N from
-;; gc_enemy_gfx + N*320. Only the 2-3 enemies on screen are ever resident.
+;; Enemy sprite frames — one S_ACTOR_WIDTH*S_ACTOR_HEIGHT (320-byte) slot
+;; per ec_state slot, filled by gci_init_enemy_slot -> gc_unpack_enemy with
+;; a plain copy out of extra-RAM ENEMIES_BANK. gc_draw_enemy_sprite blits
+;; slot N from gc_enemy_gfx + N*320. Only the 2-3 enemies on screen are ever
+;; resident.
 ;;
 ;; Plain REL area pinned at 0xB120 by -Wl-b_ENEMY_BUF (cfg/build_config.mk),
 ;; immediately above the shared _scratch_buf (0xAC00, 1312B). Above the
@@ -360,38 +361,43 @@ gci_init_enemy_slot:
 
 ;;-----------------------------------------------------------------
 ;; gc_unpack_enemy (internal)
-;;   Decrunches enemy frame B into gc_enemy_gfx buffer slot A.
-;;   Input: A = slot (0..COMBAT_MAX_ENEMIES-1), B = enemy id
+;;   Copies enemy frame B out of extra-RAM ENEMIES_BANK into gc_enemy_gfx
+;;   buffer slot A. Plain bank copy -- enemies.bin ships uncompressed on
+;;   disc now (see sys/loader.s sl_payload_table), no decrunch needed.
+;;   Input: A = slot (0..COMBAT_MAX_ENEMIES-1), B = enemy id (0-7, Level 1)
 ;;   Modified: AF, BC, DE, HL
 gc_unpack_enemy:
-    ld hl, #gc_enemy_gfx + (S_ACTOR_WIDTH * S_ACTOR_HEIGHT - 1)
-    ld de, #(S_ACTOR_WIDTH * S_ACTOR_HEIGHT)
-gue_slot_loop:
+    ;; hl = gc_enemy_gfx + slot*S_ENEMY_FRAME_BYTES (dest slot start)
+    ld hl, #gc_enemy_gfx
+    ld de, #S_ENEMY_FRAME_BYTES
     or a
     jr z, gue_slot_done
+gue_slot_loop:
     add hl, de
     dec a
-    jr gue_slot_loop
+    jr nz, gue_slot_loop
 gue_slot_done:
-    ex de, hl                        ;; DE = dest_end (last byte of the slot)
-    ld a, b
-    add a, a                         ;; enemy id * 2 (word table)
-    ld hl, #gc_enemy_pack_end_tbl
-    ld c, a
-    ld b, #0
-    add hl, bc
-    ld a, (hl)
-    inc hl
-    ld h, (hl)
-    ld l, a                          ;; HL = _enemy_<id>_pack_end
-    jp cpct_zx7b_decrunch_s_asm      ;; DE = dest_end, HL = source_end
+    ex de, hl                        ;; de = dest = gc_enemy_gfx + slot*320
+    push de                          ;; save dest across the source-offset calc
 
-;;-----------------------------------------------------------------
-;; gc_enemy_pack_end_tbl — last compressed byte of each enemy's ZX7B pack
-;; (cfg/compression.mk), indexed by enemy id. Extend for levels 2/3.
-gc_enemy_pack_end_tbl:
-    .dw _enemy_0_pack_end, _enemy_1_pack_end, _enemy_2_pack_end, _enemy_3_pack_end
-    .dw _enemy_4_pack_end, _enemy_5_pack_end, _enemy_6_pack_end, _enemy_7_pack_end
+    ;; hl = id * S_ENEMY_FRAME_BYTES (id is 0..7, so <= 0x8C0)
+    ld hl, #0
+    ld de, #S_ENEMY_FRAME_BYTES
+    ld a, b
+    or a
+    jr z, gue_off_done
+gue_off_loop:
+    add hl, de
+    dec a
+    jr nz, gue_off_loop
+gue_off_done:
+    ld de, #(0x4000 + ENEMIES_BANK_OFF)
+    add hl, de                       ;; hl = banking-window addr of this frame
+
+    pop de                           ;; de = dest (restored)
+    ld bc, #S_ENEMY_FRAME_BYTES
+    ld a, #ENEMIES_BANK
+    jp sys_mem_copy_from_bank
 
 ;;-----------------------------------------------------------------
 ;; gc_apply_steal_gold (internal)

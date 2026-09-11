@@ -23,10 +23,12 @@
 ;;    market_pack  = market.png frames 0,1 (LEAVE / REMOVE CARD; reward.s also
 ;;                   unpacks it and draws frame 0 for its SKIP icon)
 ;;    rest_pack    = rest.png   frames 0,1 (HEAL / UPGRADE)
-;;    enemy_<id>_pack = one Level 1 enemy sprite frame each — but combat.s
-;;                   unpacks those into its OWN _ENEMY_BUF (0xB120), not here,
-;;                   because enemy frames must survive across message banners
-;;                   that also use _scratch_buf.
+;;
+;;  Enemy sprites are NOT ZX7B-compressed: enemies.bin ships raw on disc,
+;;  seeded whole into extra-RAM bank 1 at boot (sys/loader.s), and
+;;  combat.s's gc_unpack_enemy plain-copies one 320-byte frame at a time
+;;  into its OWN _ENEMY_BUF (0xB120) via sys_mem_copy_from_bank — no
+;;  decompression, and no use of sys_compression_unpack below.
 ;;
 ;;  Why a RAM buffer at all: cpct_drawSprite_asm blits FROM a plain row-major
 ;;  byte buffer; the CPC screen can't be the decrunch destination for a
