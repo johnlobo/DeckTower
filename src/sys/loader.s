@@ -38,7 +38,7 @@ sys_loader_seed_banks::
 ;;   other (user-reported: "basura en pantalla antes de GAME LOADED").
 ;;   Modified: AF, BC, DE, HL
 ;;-----------------------------------------------------------------------------
-sl_clear_screen:
+sl_clear_screen::
     ld hl, #0xC000
     ld de, #0xC001
     ld bc, #0x3FFF
@@ -54,9 +54,9 @@ sl_clear_screen:
 ;;-----------------------------------------------------------------------------
 SL_ROW_BYTES = 15
 
-sl_seed_loop:
+sl_seed_loop::
     ld ix, #sl_payload_table
-slsl_next:
+slsl_next::
     ld a, 0(ix)
     or a
     ret z                              ;; end of table
@@ -113,20 +113,20 @@ slsl_next:
     add ix, de
     jr slsl_next
 
-sl_disc_error:
+sl_disc_error::
     ld bc, #LOADER_GA_PORT
     ld a, #0x10
     out (c), a
     ld a, #0x4C                        ;; bright red border
     out (c), a
     di
-slde_hang:
+slde_hang::
     halt
     jr slde_hang
 
 ;;  filename: 12 bytes, space-padded (AMSDOS 8.3 with the dot). bank: 1 byte.
 ;;  offset: 2 bytes little-endian.
-sl_payload_table:
+sl_payload_table::
     .ascii "CARDS.BIN   "
     .db 0                              ;; bank 0
     .dw 0x0000                         ;; offset 0
@@ -162,7 +162,7 @@ sl_payload_table:
 ;;   overwrites that byte for real right after with CARDS.BIN's actual data.
 ;;   Modified: AF, BC, DE, HL
 ;;-----------------------------------------------------------------------------
-sl_probe_128k:
+sl_probe_128k::
     call sys_mem_init                 ;; install the 0x0200 stub (plain LDIR)
 
     ld a, (0x4000)
@@ -196,16 +196,16 @@ sl_probe_128k:
     ld a, #0x4C                       ;; GA bright red (0x40 | 0x0C)
     out (c), a
     di
-slp_hang:
+slp_hang::
     halt
     jr slp_hang
 
-slp_128k:
+slp_128k::
     ld a, #1
     ld (sys_mem_is_128k), a
     ret
 
-sl_saved_4000: .db 0
+sl_saved_4000:: .db 0
 
 ;;-----------------------------------------------------------------------------
 ;; sl_blackout_palette (internal)
@@ -214,10 +214,10 @@ sl_saved_4000: .db 0
 ;;   game_app_init reloads _g_palette0 afterwards.
 ;;   Modified: AF, BC
 ;;-----------------------------------------------------------------------------
-sl_blackout_palette:
+sl_blackout_palette::
     ld bc, #LOADER_GA_PORT
     xor a                          ;; a = pen 0
-slbp_loop:
+slbp_loop::
     out (c), a                     ;; select pen a
     push af
     ld a, #0x54                    ;; GA hardware black (0x40 | 0x14)
@@ -239,7 +239,7 @@ slbp_loop:
 ;;   KL INIT BACK re-inits AMSDOS (ROM 7); it re-reserves 0xA700-0xABFF.
 ;;   Modified: AF, BC, DE, HL
 ;;-----------------------------------------------------------------------------
-sl_reconnect_amsdos:
+sl_reconnect_amsdos::
     ei
     ld c, #LOADER_AMSDOS_ROM
     ld de, #LOADER_POOL_LOW
