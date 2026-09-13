@@ -3227,7 +3227,11 @@ game_combat_draw_piles::
     ld b, #COMBAT_PILES_Y
     ld c, #57
     ld d, #9
-    ld e, #23
+    ld e, #14                         ;; "NRG:" (8B) + 1-digit energy (2B) +
+                                       ;; "/" (2B) + 1-digit max (2B) —
+                                       ;; energy is fixed at 3/turn (DESIGN.md,
+                                       ;; no relic system yet), always single
+                                       ;; digit. Was 23 (3-digit worst case).
     call gc_erase_row
     ld hl, #gc_hud_sen
     ld de, #gc_hud_buf

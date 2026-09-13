@@ -321,6 +321,8 @@ game_combat_draw_topbar::
     ld l, a
     ld h, #0
     ld d, #TOPBAR_PEN
+    ld e, #6                        ;; up to 3 digits (pc_life is a 1-byte
+                                     ;; field, max 255)
     call gc_draw_small_number16     ;; c = x after the last digit
 
     ld b, #TOPBAR_NUM_Y
@@ -333,6 +335,7 @@ game_combat_draw_topbar::
     ld l, a
     ld h, #0
     ld d, #TOPBAR_PEN
+    ld e, #6                        ;; up to 3 digits (same field width as life)
     call gc_draw_small_number16
 
     ld a, c
@@ -357,6 +360,8 @@ game_combat_draw_topbar::
     ld b, #TOPBAR_NUM_Y
     ld hl, (run_gold)
     ld d, #TOPBAR_PEN
+    ld e, #8                        ;; up to 4 digits (run_gold is a 16-bit
+                                     ;; field, genuinely can get that big)
     call gc_draw_small_number16
 
     ld a, #TOPBAR_STAIRS_X
@@ -377,6 +382,7 @@ game_combat_draw_topbar::
     ld l, a
     ld h, #0
     ld d, #TOPBAR_PEN
+    ld e, #2                        ;; 1 digit (run_level is 1-3, DESIGN.md)
     call gc_draw_small_number16
 
     ld b, #TOPBAR_NUM_Y
@@ -403,6 +409,7 @@ gdtb_step_1based:
     ld l, a
     ld h, #0
     ld d, #TOPBAR_PEN
+    ld e, #2                        ;; 1 digit (MAP_STEPS=7, shown 1-based)
     call gc_draw_small_number16
 
     ld a, #TOPBAR_CARD_X
@@ -423,15 +430,21 @@ gdtb_step_1based:
     ld l, a
     ld h, #0
     ld d, #TOPBAR_PEN
+    ld e, #4                        ;; up to 2 digits (COMBAT_DECK_MAX=30) —
+                                     ;; was the shared 8 (4-digit worst
+                                     ;; case), too long for this field
     jp gc_draw_small_number16
 
 ;;-----------------------------------------------------------------
 ;; gc_draw_small_number16 (internal)
 ;;   Draws HL (0-9999) with the small-digit font, leading zeros suppressed
 ;;   (same convention as gc_word2asc), left to right from (C,B). Erases its
-;;   own footprint first (up to 4 digits) so a shrinking value never
-;;   leaves a stale digit behind.
-;;   Input: HL = value, B = y, C = x, D = colour
+;;   own footprint first so a shrinking value never leaves a stale digit
+;;   behind — E sets how much to erase, per caller's own realistic max
+;;   (bytes = max digits * S_SMALL_NUMBERS_WIDTH(2)), not a blanket 4-digit
+;;   worst case: a small field (e.g. deck count, max 2 digits) doesn't need
+;;   the same erase width as a field that can genuinely hit 4 (gold).
+;;   Input: HL = value, B = y, C = x, D = colour, E = erase width (bytes)
 ;;   Output: C = x just past the last digit drawn
 ;;   Modified: AF, BC, DE, HL
 gc_draw_small_number16:
@@ -443,8 +456,6 @@ gc_draw_small_number16:
     ld a, d
     ld (gc_tb_pen), a
     ld d, #S_SMALL_NUMBERS_HEIGHT
-    ld e, #8                          ;; up to 4 digits, S_SMALL_NUMBERS_
-                                       ;; WIDTH(2) each
     call gc_erase_row
     pop hl
 
