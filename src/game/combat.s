@@ -101,6 +101,17 @@ gc_hud_estat_count: .db 0  ;; single-enemy HUD: same idea as gc_hud_pstat_
                             ;; gc_erase_dead_enemies reuses when that enemy
                             ;; dies (whatever this last held IS what's on
                             ;; screen for it).
+gc_intent_new_w: .db 0     ;; this call's intention erase width, before
+                            ;; flooring against the slot's own last width
+gc_hud_intent_w0: .db 0    ;; per-slot floor for gc_draw_one_intention's
+gc_hud_intent_w1: .db 0    ;; erase width (slot0 also covers single-enemy
+                            ;; mode, which always uses IX=ec_state)
+gptb_has_badge:  .db 0     ;; gc_draw_pair_third_badge: 1 if the priority
+                            ;; walk found an active status, else 0
+gptb_value:      .db 0     ;; ditto: the winning status's value
+gptb_new_w:      .db 0     ;; ditto: this call's width before flooring
+gc_hud_ethird_w0: .db 0    ;; per-slot floor for the pair-mode third badge
+gc_hud_ethird_w1: .db 0    ;; (0 = nothing was showing there last time)
 gc_eff_color:      .db 0
 gc_eff_base:       .db 0
 gc_stat_icon:    .db 0
@@ -2263,56 +2274,104 @@ gchud_pair_slot1:
 ;;   only one shown — no room for more in pair mode). Unlike LIFE/SHIELD
 ;;   (always drawn every refresh), this badge can go from "showing
 ;;   something" to "showing nothing" (status decayed to 0) between
-;;   redraws, so it erases its own footprint first — otherwise the
-;;   previous frame's icon would linger with nothing overwriting it.
+;;   redraws, so it erases its own footprint first — sized to THIS badge
+;;   (0 if none active, icon+1-digit, or icon+2-digit), floored against
+;;   this slot's own gc_hud_ethird_w0/w1 (whatever it last actually drew)
+;;   so a shrinking/disappearing badge doesn't leave stale pixels behind.
 ;;   Input: IX = enemy slot, C = x. Modified: AF, BC, DE, HL
 gc_draw_pair_third_badge:
     ld a, c
     ld (gc_hud_cursor_x), a           ;; gc_erase_row below clobbers C
-    ld b, #COMBAT_HUD_Y
-    ld d, #(S_SMALL_ICONS_HEIGHT+S_SMALL_NUMBERS_HEIGHT)
-    ld e, #8
-    call gc_erase_row
 
+    ;; priority walk: find (icon in A, value in D) of the first active
+    ;; status, or fall through to gptb_p_none if all four are 0
     ld a, cbt_status_vuln(ix)
     or a
-    jr z, gptb_weak
+    jr z, gptb_p_weak
     ld d, a
     ld a, #ICON_VULNERABLE
-    jr gptb_draw
-gptb_weak:
+    jr gptb_p_found
+gptb_p_weak:
     ld a, cbt_status_weak(ix)
     or a
-    jr z, gptb_poison
+    jr z, gptb_p_poison
     ld d, a
     ld a, #ICON_WEAK
-    jr gptb_draw
-gptb_poison:
+    jr gptb_p_found
+gptb_p_poison:
     ld a, cbt_status_poison(ix)
     or a
-    jr z, gptb_str
+    jr z, gptb_p_str
     ld d, a
     ld a, #ICON_POISON
-    jr gptb_draw
-gptb_str:
+    jr gptb_p_found
+gptb_p_str:
     ld a, cbt_status_str(ix)
     or a
-    jr z, gptb_dex
+    jr z, gptb_p_dex
     ld d, a
     ld a, #ICON_FORCE
-    jr gptb_draw
-gptb_dex:
+    jr gptb_p_found
+gptb_p_dex:
     ld a, cbt_status_dex(ix)
     or a
-    ret z
+    jr z, gptb_p_none
     ld d, a
     ld a, #ICON_DEXTERITY
-gptb_draw:
-    push af                           ;; icon — B/C reload below only touches A/C
+gptb_p_found:
+    ld (gc_stat_icon), a
+    ld a, d
+    ld (gptb_value), a
+    ld a, #1
+    ld (gptb_has_badge), a
+    ld a, d
+    cp #10
+    ld a, #6                          ;; icon (4B) + 1-digit number (2B)
+    jr c, gptb_p_width_done
+    ld a, #8                          ;; icon (4B) + 2-digit number (4B)
+    jr gptb_p_width_done
+gptb_p_none:
+    xor a
+    ld (gptb_has_badge), a
+gptb_p_width_done:
+    ld (gptb_new_w), a
+
+    push ix
+    pop hl
+    ld bc, #(ec_state+sizeof_ec)
+    or a
+    sbc hl, bc
+    ld hl, #gc_hud_ethird_w0
+    jr nz, gptb_p_slot_done
+    ld hl, #gc_hud_ethird_w1
+gptb_p_slot_done:
+    ld a, (hl)
+    ld b, a
+    ld a, (gptb_new_w)
+    cp b
+    jr nc, gptb_p_have_max            ;; new >= stored: keep new (in a)
+    ld a, b                           ;; stored > new: use stored
+gptb_p_have_max:
+    ld e, a                           ;; e = erase width
+    ld a, (gptb_new_w)
+    ld (hl), a                        ;; stash new width as next call's floor
+
     ld b, #COMBAT_HUD_Y
     ld a, (gc_hud_cursor_x)
     ld c, a
-    pop af
+    ld d, #(S_SMALL_ICONS_HEIGHT+S_SMALL_NUMBERS_HEIGHT)
+    call gc_erase_row
+
+    ld a, (gptb_has_badge)
+    or a
+    ret z                              ;; nothing active: erase only, done
+
+    ld b, #COMBAT_HUD_Y
+    ld a, (gc_hud_cursor_x)
+    ld c, a
+    ld a, (gptb_value)
+    ld d, a
+    ld a, (gc_stat_icon)
     jp gc_draw_status_icon
 
 ;;-----------------------------------------------------------------
@@ -3077,13 +3136,43 @@ gdoi_status:
 gdoi_build:
     ld (gc_stat_icon), a
 
+    ;; width = icon (4B) + 1 or 2-digit number (2 or 4B), floored against
+    ;; whatever THIS slot's intention last actually drew (gc_hud_intent_w0/
+    ;; w1) so a shrinking value (e.g. last turn showed "12", this turn
+    ;; shows "3") doesn't leave a stale digit behind — same risk/fix as
+    ;; the HUD status-badge erases (game_combat_draw_hud).
+    ld a, (gc_intent_val)
+    cp #10
+    ld a, #6
+    jr c, gdoi_width_done
+    ld a, #8
+gdoi_width_done:
+    ld (gc_intent_new_w), a
+
+    push ix
+    pop hl
+    ld bc, #(ec_state+sizeof_ec)
+    or a
+    sbc hl, bc
+    ld hl, #gc_hud_intent_w0
+    jr nz, gdoi_slot_done
+    ld hl, #gc_hud_intent_w1
+gdoi_slot_done:
+    ld a, (hl)
+    ld b, a
+    ld a, (gc_intent_new_w)
+    cp b
+    jr nc, gdoi_have_max               ;; new >= stored: keep new (in a)
+    ld a, b                            ;; stored > new: use stored
+gdoi_have_max:
+    ld e, a                            ;; e = erase width
+    ld a, (gc_intent_new_w)
+    ld (hl), a                         ;; stash new width as next call's floor
+
     ld b, #COMBAT_INTENT_Y
     ld a, (gc_intent_x)
     ld c, a
     ld d, #10
-    ld e, #8                           ;; icon (4) + up to 2-digit number
-                                        ;; (4) — was 20, then 16 (both just
-                                        ;; padding vs the real content)
     call gc_erase_row
 
     ld b, #COMBAT_INTENT_Y
