@@ -58,6 +58,17 @@
 ## Room tilemaps are validated, compressed and packed by cfg/compression.mk
 ## through tools/content_builder.py. Keep this file for non-room tilemaps.
 
+## Combat screen background (assets/maps/combat.tmx, 20x25 tiles = 160x200px
+## = the whole mode-0 screen — drawn via CPCtelera's easytilemaps 4x8_ag
+## functions, see game/combat.s). cpct_tmx2csv reindexes tile ids to base 0
+## automatically (tmx firstgid=1), matching the tileset array's own 0-based
+## indices (assets/maps/combat-tileset.png, converted in
+## cfg/image_conversion.mk). Kept resident (500 B, plain C array) — unlike
+## the tileset, this tool has no bin/flat output, and it's not a multi-tile
+## contiguity concern like the tileset is, so there's no reason to route it
+## through a bank.
+$(eval $(call TMX2C,assets/maps/combat.tmx,g_combat_tilemap,src/assets/maps,,))
+
 ## Convert img/level0b.tmx to src/levels/level0b.c and src/levels/level0b.h
 ##		This file contains another tilemap created with Tiled. This macro 
 ## will convert the tilemap into a C bitarray of 4-bits per item. The array

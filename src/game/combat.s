@@ -163,6 +163,17 @@ _player_buf:: .ds S_PLAYER_FRAME_BYTES
 .area _ICONS_BUF
 _icons_buf:: .ds S_SMALL_ICONS_FRAME_BYTES
 
+;; _combat_tileset_buf -- resident 480-byte home for the combat background's
+;; 15-tile flat array (combat-tileset.bin), copied out of extra-RAM
+;; COMBAT_BANK ONCE at boot by game_combat_init_background. Unlike the
+;; other _*_BUF staging areas, this one is never re-copied per draw:
+;; cpct_etm_setDrawTilemap4x8_ag_asm bakes this buffer's address into
+;; self-modifying code, so it needs a permanent home, not per-frame
+;; staging. Own area so build_config.mk can pin it with
+;; -Wl-b_COMBAT_TILESET_BUF (0xB7E0).
+.area _COMBAT_TILESET_BUF
+_combat_tileset_buf:: .ds COMBAT_TILESET_BYTES
+
 ;;
 ;; Start of _CODE area
 ;;
@@ -195,6 +206,57 @@ gc_load_deck_from_run:
     ld b, #0
     ld c, a
     ldir
+    ret
+
+;;-----------------------------------------------------------------
+;; game_combat_init_background
+;;   One-time boot setup for the combat screen's background tilemap
+;;   (assets/maps/combat.tmx over assets/maps/combat-tileset.png).  Copies
+;;   the 15-tile flat array out of COMBAT_BANK into the permanent resident
+;;   buffer _combat_tileset_buf, then calls
+;;   cpct_etm_setDrawTilemap4x8_ag_asm once to bake that buffer's address
+;;   (and the view/tilemap dimensions) into the drawing routine's
+;;   self-modifying code. Must run before the first
+;;   game_combat_draw_background call — called from game_app_init, well
+;;   before any combat screen is entered. Never needs to run again: the
+;;   tileset/tilemap/dimensions never change.
+;;   Input:
+;;   Output:
+;;   Modified: AF, BC, DE, HL
+;;-----------------------------------------------------------------
+game_combat_init_background::
+    ld hl, #(0x4000 + COMBAT_BANK_OFF)
+    ld de, #_combat_tileset_buf
+    ld bc, #COMBAT_TILESET_BYTES
+    ld a, #COMBAT_BANK
+    call sys_mem_copy_from_bank
+
+    ld c, #COMBAT_MAP_WIDTH            ;; width in tiles of the view window
+    ld b, #COMBAT_MAP_HEIGHT           ;; height in tiles of the view window
+    ld de, #COMBAT_MAP_WIDTH           ;; tilemapWidth -- view == whole map,
+                                       ;; no scrolling/viewport needed
+    ld hl, #_combat_tileset_buf
+    call cpct_etm_setDrawTilemap4x8_ag_asm
+    ret
+
+;;-----------------------------------------------------------------
+;; game_combat_draw_background
+;;   Draws the combat screen's background over the whole mode-0 screen
+;;   (20x25 tiles x 8x8px = 160x200px). Called instead of
+;;   sys_render_clear_front_buffer when entering combat -- the tilemap
+;;   already covers every pixel, so there's nothing left to clear.
+;;   Requires game_combat_init_background to have run first (boot).
+;;   Input:
+;;   Output:
+;;   Modified: AF, BC, DE, HL
+;;-----------------------------------------------------------------
+game_combat_draw_background::
+    ld hl, #0xC000                     ;; screen start, char line 0, 4-byte
+                                       ;; aligned -- satisfies drawTilemap's
+                                       ;; alignment requirement trivially
+    ld de, #_g_combat_tilemap          ;; upper-left tile of the view = the
+                                       ;; whole map's first tile (no scroll)
+    call cpct_etm_drawTilemap4x8_ag_asm
     ret
 
 game_combat_init::

@@ -1,6 +1,6 @@
 // Data created with Img2CPC - (c) Retroworks - 2007-2017
-#ifndef _ASSETS_TOPBAR_ICONS_H_
-#define _ASSETS_TOPBAR_ICONS_H_
+#ifndef _ASSETS_SPRITES_TOPBAR_ICONS_H_
+#define _ASSETS_SPRITES_TOPBAR_ICONS_H_
 
 #include <types.h>
 #define S_TOPBAR_ICONS_0_W 3

@@ -23,6 +23,8 @@
 .globl cpct_pens2pixelPatternPairM0_asm
 .globl cpct_getScreenToSprite_asm
 .globl cpct_zx7b_decrunch_s_asm
+.globl cpct_etm_setDrawTilemap4x8_ag_asm
+.globl cpct_etm_drawTilemap4x8_ag_asm
 .globl _cpct_keyboardStatusBuffer
 
 ;; main.s
@@ -140,6 +142,7 @@
 .globl _nodes_buf
 .globl _s_font_0
 .globl _g_palette0
+.globl _g_combat_tilemap
 
 ;; game/combat.s
 .globl pc_state
@@ -149,6 +152,8 @@
 .globl combat_hand_count
 .globl combat_hand_sel
 .globl game_combat_init
+.globl game_combat_init_background
+.globl game_combat_draw_background
 .globl game_combat_render_hand
 .globl gc_draw_card
 .globl game_combat_draw_desc

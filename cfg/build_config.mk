@@ -179,6 +179,7 @@ Z80CCLINKARGS := -mz80 --no-std-crt0 -Wl-u \
                   -Wl-b_PLAYER_BUF=0xB630 \
                   -Wl-b_NODES_BUF=0xB770 \
                   -Wl-b_ICONS_BUF=0xB7B8 \
+                  -Wl-b_COMBAT_TILESET_BUF=0xB7E0 \
                   -l$(CPCT_LIB)
 
 # *** _DATA LINKS INSIDE THE 0x4000-0x7FFF BANKING WINDOW. *** Since this
@@ -216,17 +217,22 @@ Z80CCLINKARGS := -mz80 --no-std-crt0 -Wl-u \
 #   _NODES_BUF  0xB770, 72 bytes   -> 0xB7B8  (map.s node icon unpack
 #               staging, bank 1 NODES payload).
 #   _ICONS_BUF  0xB7B8, 40 bytes   -> 0xB7E0  (combat.s small-icon unpack
-#               staging, bank 0 ICONS payload).  Chain ends at 0xB7E0.
+#               staging, bank 0 ICONS payload).
+#   _COMBAT_TILESET_BUF 0xB7E0, 480 bytes -> 0xB9C0  (game/combat.s combat
+#               background tileset — bank 0 COMBAT payload, seeded whole
+#               since easytilemaps needs the full 15-tile flat array
+#               resident, not per-frame staging like the others). Chain
+#               ends at 0xB9C0.
 #
 #   *** HARD-CODED ADJACENT ADDRESSES, THE WHOLE CHAIN. ***  Each buffer
 #   starts exactly where the previous one ends — _ENEMY_BUF at
-#   0xAC00 + 1312 = 0xB120, and so on through _ICONS_BUF. If any buffer ever
-#   grows, every -Wl-b address after it in the chain must be bumped to match,
-#   or two buffers silently overlap. If a new buffer is ever inserted, keep
-#   the chain contiguous — insert it in place and re-pin everything after it,
-#   don't just tack it onto the end with a gap. Stack (SP left by firmware
-#   ~0xBFF8) then has 0xB7E0..0xBFF8 ~= 2.07KB clear — unmeasured margin,
-#   watch it if more buffers get chained here.
+#   0xAC00 + 1312 = 0xB120, and so on through _COMBAT_TILESET_BUF. If any
+#   buffer ever grows, every -Wl-b address after it in the chain must be
+#   bumped to match, or two buffers silently overlap. If a new buffer is
+#   ever inserted, keep the chain contiguous — insert it in place and
+#   re-pin everything after it, don't just tack it onto the end with a gap.
+#   Stack (SP left by firmware ~0xBFF8) then has 0xB9C0..0xBFF8 ~= 1.6KB
+#   clear — unmeasured margin, watch it if more buffers get chained here.
 #
 # 0xAC00 was tried once before (commit 132c979) and failed at runtime
 # (card sprites stopped drawing); that attempt predated knowing the
@@ -313,3 +319,9 @@ obj/dsk/ENEMIES.BIN.$(DSKINC_EXT): src/assets/sprites/enemies.bin
 # src/assets/sprites/small_icons.bin) to be re-added to the DSK whenever the
 # generated file changes (the img2sp bin CONVERT of assets/small_icons.png).
 obj/dsk/ICONS.BIN.$(DSKINC_EXT): src/assets/sprites/small_icons.bin
+
+# Force the COMBAT.BIN payload (dsk/COMBAT.BIN symlink -> generated
+# src/assets/maps/combat-tileset.bin) to be re-added to the DSK whenever the
+# generated file changes (the img2sp zgtiles/bin CONVERT of
+# assets/maps/combat-tileset.png).
+obj/dsk/COMBAT.BIN.$(DSKINC_EXT): src/assets/maps/combat-tileset.bin

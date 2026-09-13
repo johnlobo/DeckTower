@@ -258,6 +258,19 @@ ICONS_BANK_OFF = 0x2C00     ;; in-bank offset -> banking window 0x6C00
 ;; combat.s's include order, so this can't be a derived expression here
 ;; (same cross-header ordering issue as ui.h.s's S_PLAYER_FRAME_BYTES).
 S_SMALL_ICONS_FRAME_BYTES = 40
+
+;; Combat screen background (assets/maps/combat-tileset.png, 15 tiles x 32 B
+;; = 480 B) is seeded whole into extra-RAM bank 0 at boot (sl_payload_table,
+;; src/sys/loader.s), after ICONS' 560 B. Unlike the other bank families,
+;; this one is copied to its resident buffer (_COMBAT_TILESET_BUF) ONCE at
+;; boot (game_app_init), not per-draw — cpct_etm_setDrawTilemap4x8_ag_asm
+;; bakes the buffer's address into self-modifying code, so the tileset
+;; needs a stable, permanent resident home, not per-frame staging.
+COMBAT_BANK     = 0         ;; extra RAM bank combat-tileset.bin is seeded into
+COMBAT_BANK_OFF = 0x2E30    ;; in-bank offset -> banking window 0x6E30
+COMBAT_TILESET_BYTES = 480  ;; 15 tiles x 32 B (4x8-byte 4x8_ag format)
+COMBAT_MAP_WIDTH  = 20      ;; tiles (assets/maps/combat.tmx)
+COMBAT_MAP_HEIGHT = 25      ;; tiles — 20x25x8px = 160x200px = full mode-0 screen
 PLAYER_X = 12   ;; bytes (8px closer to centre than the original 8, per user direction)
 PLAYER_Y = 45   ;; px, below the HUD lines, above the card fan
 ENEMY_X  = 56   ;; bytes (8px closer to centre than the original 60) —

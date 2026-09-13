@@ -68,10 +68,10 @@ $(eval $(call IMG2SP, SET_IMG_FORMAT  , sprites            ))
 $(eval $(call IMG2SP, SET_OUTPUT      , c                  ))
 $(eval $(call IMG2SP, SET_PALETTE_FW  , $(PALETTE0)         ))
 $(eval $(call IMG2SP, CONVERT_PALETTE , $(PALETTE0), g_palette0 ))
-$(eval $(call IMG2SP, CONVERT         , assets/font_chars_0.png , 4, 432, s_font_0, ,))
-$(eval $(call IMG2SP, CONVERT         , assets/small_numbers.png , 4, 5, s_small_numbers, ,))
-$(eval $(call IMG2SP, CONVERT         , assets/arrow.png , 14, 17, s_arrow, ,))
-$(eval $(call IMG2SP, CONVERT         , assets/topbar_icons.png , 6, 8, s_topbar_icons, ,))
+$(eval $(call IMG2SP, CONVERT         , assets/sprites/font_chars_0.png , 4, 432, s_font_0, ,))
+$(eval $(call IMG2SP, CONVERT         , assets/sprites/small_numbers.png , 4, 5, s_small_numbers, ,))
+$(eval $(call IMG2SP, CONVERT         , assets/sprites/arrow.png , 14, 17, s_arrow, ,))
+$(eval $(call IMG2SP, CONVERT         , assets/sprites/topbar_icons.png , 6, 8, s_topbar_icons, ,))
 ## SET_OUTPUT bin below applies to cards/nodes/player/small_icons/enemies too
 ## (all 5 are seeded into 128K banks by src/sys/loader.s at boot, not ZX7B-
 ## packed — see sl_payload_table), not just rest/market. rest.png / market.png
@@ -80,19 +80,36 @@ $(eval $(call IMG2SP, CONVERT         , assets/topbar_icons.png , 6, 8, s_topbar
 ## .bin (market_pack, rest_pack); the games unpack at runtime into
 ## _zx7_scratch (see src/sys/compression.h.s). Saves ~1.4KB of load image.
 $(eval $(call IMG2SP, SET_OUTPUT      , bin                ))
-$(eval $(call IMG2SP, CONVERT         , assets/cards.png , 16, 42, s_cards, ,))
-$(eval $(call IMG2SP, CONVERT         , assets/nodes.png , 12, 12, s_nodes, ,))
-$(eval $(call IMG2SP, CONVERT         , assets/player.png , 16, 40, s_player, ,))
-$(eval $(call IMG2SP, CONVERT         , assets/small_icons.png , 8, 10, s_small_icons, ,))
-$(eval $(call IMG2SP, CONVERT         , assets/rest.png , 38, 31, s_rest, ,))
-$(eval $(call IMG2SP, CONVERT         , assets/market.png , 32, 41, s_market, ,))
+$(eval $(call IMG2SP, CONVERT         , assets/sprites/cards.png , 16, 42, s_cards, ,))
+$(eval $(call IMG2SP, CONVERT         , assets/sprites/nodes.png , 12, 12, s_nodes, ,))
+$(eval $(call IMG2SP, CONVERT         , assets/sprites/player.png , 16, 40, s_player, ,))
+$(eval $(call IMG2SP, CONVERT         , assets/sprites/small_icons.png , 8, 10, s_small_icons, ,))
+$(eval $(call IMG2SP, CONVERT         , assets/sprites/rest.png , 38, 31, s_rest, ,))
+$(eval $(call IMG2SP, CONVERT         , assets/sprites/market.png , 32, 41, s_market, ,))
 ## enemies.png: full 25-frame sheet -> one .bin (frames 00..24, 320B each),
 ## seeded whole into 128K bank 1 at boot (src/sys/loader.s's sl_payload_table,
 ## ENEMIES_BANK_OFF). combat.s's gc_unpack_enemy copies just the 1-2 on-screen
 ## frames per fight into gc_enemy_gfx via sys_mem_copy_from_bank — no per-frame
 ## ZX7B slicing/packing any more (that pipeline was removed in Task 9).
 ## The other 17 frames aren't linked at all until level progression exists.
-$(eval $(call IMG2SP, CONVERT         , assets/enemies.png , 16, 40, s_enemies, ,))
+$(eval $(call IMG2SP, CONVERT         , assets/sprites/enemies.png , 16, 40, s_enemies, ,))
+
+## combat-tileset.png: 15 tiles, 8x8px each (mode 0 = 4 bytes x 8 rows), for
+## the combat screen's background (assets/maps/combat.tmx, see
+## tilemap_conversion.mk). zgtiles format (-z -g: zig-zag pixel order +
+## Gray-code row order) is what CPCtelera's easytilemaps 4x8_ag functions
+## require — plain "sprites" format tiles would draw as garbage. -of bin
+## (already set above) + no tileset-pointer-array (6th CONVERT param left
+## empty) is required too: easytilemaps needs one FLAT array of consecutive
+## 32-byte tiles, and only a raw .bin guarantees that layout — separate C
+## arrays (one per tile) have no guaranteed relative ordering from the
+## linker. Seeded into 128K bank 0 by src/sys/loader.s (free space there),
+## copied to a resident buffer at boot — see sl_payload_table.
+$(eval $(call IMG2SP, SET_FOLDER      , src/assets/maps    ))
+$(eval $(call IMG2SP, SET_IMG_FORMAT  , zgtiles            ))
+$(eval $(call IMG2SP, CONVERT         , assets/maps/combat-tileset.png , 8, 8, s_combat_tileset, ,))
+$(eval $(call IMG2SP, SET_IMG_FORMAT  , sprites            ))
+$(eval $(call IMG2SP, SET_FOLDER      , src/assets/sprites  ))
 
 ## Reused as-is from DeckHero (see /config/workspace/DeckHero/assets/nodes.png):
 ## nodes 0-4 = room-type icons, node 5 = boss icon (DeckTower repurposes it — DeckHero

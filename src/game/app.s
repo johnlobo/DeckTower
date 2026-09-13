@@ -12,7 +12,7 @@
 
 .area _DATA
 
-_game_version_string: .asciz " DECKTOWER V.221"
+_game_version_string: .asciz " DECKTOWER V.222"
 
 ;; 0 = map screen, 1 = combat screen. Space on the map switches to combat
 ;; (TEMP: always the same placeholder fight — no map->combat wiring per node
@@ -57,6 +57,10 @@ game_app_init::
                                       ;; game_combat_init, which copies
                                       ;; run_deck into combat_deck
    call game_combat_init
+   call game_combat_init_background   ;; one-time: copy combat's background
+                                       ;; tileset out of its bank + configure
+                                       ;; easytilemaps (see its own comment,
+                                       ;; game/combat.s) — never runs again
 
    call game_map_init
    ret
@@ -150,7 +154,10 @@ gau_enter_combat:
                                      ;; HERE (not at the post-fight reset) so
                                      ;; it reads combat_encounter_type fresh,
                                      ;; for the node actually being entered
-   call sys_render_clear_front_buffer
+   call game_combat_draw_background   ;; replaces sys_render_clear_front_buffer
+                                       ;; — the tilemap covers every pixel of
+                                       ;; the screen already, nothing left to
+                                       ;; clear (see game/combat.s)
    call game_combat_draw_topbar
    call game_combat_draw_actors
    call game_combat_render_hand

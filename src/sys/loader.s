@@ -152,6 +152,9 @@ sl_payload_table::
     .ascii "ICONS.BIN   "
     .db 0                              ;; bank 0
     .dw 0x2C00                         ;; in-bank offset (after PLAYER's 640 B, 0x2A80)
+    .ascii "COMBAT.BIN  "
+    .db 0                              ;; bank 0
+    .dw 0x2E30                         ;; in-bank offset (after ICONS' 560 B, 0x2C00+0x230)
     .db 0                              ;; terminator
 
 ;;-----------------------------------------------------------------------------
