@@ -1502,20 +1502,21 @@ ghat_units_only:
 ;;   the actors/HUD above it instead of a full-screen clear).
 ;;   Modified: AF, BC, DE, HL
 gc_erase_hand_area:
-    ld b, #104                      ;; just below the icon-badge row (86-101) —
-                                     ;; starting at 100 clipped its bottom few
-                                     ;; px on every card move (user-reported)
-    ld c, #0
-    ld d, #70                       ;; ends at 174 — the fan + desc line only.
-                                     ;; Used to reach the pile counters (176)
-                                     ;; too, forcing a pointless erase+redraw
-                                     ;; of DECK/DSC/EXH on every card move even
-                                     ;; though only playing a card or ending
-                                     ;; the turn actually changes those counts
-                                     ;; (user-reported waste). game_combat_
-                                     ;; draw_piles now self-erases instead, so
-                                     ;; it's only called where counts change.
-    ld e, #80
+    ld b, #(COMBAT_HAND_Y-COMBAT_HAND_RAISE)  ;; topmost pixel any card
+                                     ;; reaches (the raised selected card)
+    ld c, #COMBAT_HAND_X            ;; leftmost card's own left edge
+    ld d, #(S_CARDS_HEIGHT+COMBAT_HAND_RAISE)  ;; bottom of an unselected
+                                     ;; card (deeper than the raised one) -
+                                     ;; top of the raised one = full span.
+                                     ;; Desc line (below) self-erases in
+                                     ;; game_combat_draw_desc, doesn't need
+                                     ;; covering here.
+    ld e, #(COMBAT_HAND_SPACING*(COMBAT_HAND_MAX-1)+S_CARDS_WIDTH)  ;; from
+                                     ;; the leftmost card's left edge to the
+                                     ;; rightmost possible card's (hand can
+                                     ;; grow to COMBAT_HAND_MAX via draw
+                                     ;; effects) right edge. Was c=0 e=80
+                                     ;; (whole screen row).
     jp gc_erase_row
 
 ;;-----------------------------------------------------------------
