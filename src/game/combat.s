@@ -793,9 +793,14 @@ game_combat_draw_desc::
     ;; on every redraw, which accumulated into garbled-looking overlap after a
     ;; few selection changes (user-reported bug).
     ld b, #COMBAT_DESC_Y
-    ld c, #0
+    ld c, #4                        ;; matches the text's own x start
+                                     ;; (game_combat_draw_desc's gc_draw_
+                                     ;; card_desc call, below)
     ld d, #9
-    ld e, #80
+    ld e, #58                       ;; longest description string is 29
+                                     ;; chars (PRECISE SLASH:...VUL,
+                                     ;; game/cards_data.s) * FONT_WIDTH(2) —
+                                     ;; was 80 (whole screen row, from x=0)
     call gc_erase_row
 
     ;; combat_hand[combat_hand_sel] -> card id -> shared split-description
@@ -890,7 +895,7 @@ gcde_tens_loop:
 gcde_tens_done:
     ;; pixel X of the base description's own number — overwrite it in
     ;; place instead of appending a separate badge (COMBAT_DESC_Y row
-    ;; starts at x=2 bytes, per user direction — see game_combat_draw_desc)
+    ;; starts at x=4 bytes, per user direction — see game_combat_draw_desc)
     ld a, (gc_desc_card_id)
     and #CARD_ID_MASK                 ;; strip CARD_UPGRADED_BIT before indexing
     ld hl, #gc_card_desc_num_offset
@@ -899,8 +904,11 @@ gcde_tens_done:
     add hl, de
     ld a, (hl)                        ;; char offset
     add a, a                          ;; * 2 (font is 2 bytes/char wide,
-    add a, #2                         ;; sys/text.s's FONT_WIDTH) + the
-    ld (gc_stat_x), a                 ;; row's own x=2 start
+    add a, #4                         ;; sys/text.s's FONT_WIDTH) + the
+    ld (gc_stat_x), a                 ;; row's own x=4 start (was 2 — stale
+                                       ;; after the x=2->4 move, real bug:
+                                       ;; the effective-value overlay landed
+                                       ;; 4px left of the actual number)
     ld a, #COMBAT_DESC_Y
     ld (gc_stat_num_y), a
 
@@ -1038,8 +1046,10 @@ gc_erase_dead_enemies:
     ld b, #COMBAT_HUD_Y
     ld c, #ENEMY_X
     ld d, #(S_SMALL_ICONS_HEIGHT+S_SMALL_NUMBERS_HEIGHT)
-    ld e, #24                          ;; matches game_combat_draw_hud's own
-    call gc_erase_row                  ;; single-enemy erase width
+    ld e, #20                          ;; matches game_combat_draw_hud's own
+    call gc_erase_row                  ;; single-enemy erase width (4 badges
+                                        ;; max: LIFE+SHIELD+VULN+POISON, 5B
+                                        ;; each — was 24)
     ld c, #ENEMY_X
     jp gc_erase_intention_icon
 
@@ -1096,7 +1106,14 @@ game_combat_draw_target_arrow::
     ld b, #COMBAT_ARROW_Y
     ld c, #ENEMY_PAIR_X0
     ld d, #S_ARROW_HEIGHT
-    ld e, #40                        ;; blank both arrow slots, whichever had it
+    ld e, #25                        ;; blank both arrow slots, whichever had
+                                      ;; it: ENEMY_PAIR_X0(44) to ENEMY_PAIR_
+                                      ;; X1+S_ARROW_WIDTH(62+7=69) = 25B.
+                                      ;; Was 40 -> reached x=84, past the
+                                      ;; 80-byte screen edge (real bug,
+                                      ;; corrupted the next scanline group —
+                                      ;; same class already fixed for the
+                                      ;; intention icon erase)
     call gc_erase_row
 
     ld a, (combat_targeting)
@@ -2043,7 +2060,8 @@ gchud_no_pvuln:
     ld b, #COMBAT_HUD_Y
     ld c, #ENEMY_X
     ld d, #(S_SMALL_ICONS_HEIGHT+S_SMALL_NUMBERS_HEIGHT)
-    ld e, #24
+    ld e, #20                          ;; 4 badges max (LIFE+SHIELD+VULN+
+                                        ;; POISON), 5B each — was 24
     call gc_erase_row
 
     ld a, #ENEMY_X
@@ -2547,7 +2565,10 @@ geis0_go:
 gc_erase_intention_icon:              ;; input: C = this slot's X
     ld b, #COMBAT_INTENT_Y
     ld d, #10
-    ld e, #16
+    ld e, #8                          ;; icon (S_SMALL_ICONS_WIDTH=4) + up
+                                       ;; to 2-digit number (2*S_SMALL_
+                                       ;; NUMBERS_WIDTH=4) — was 16, double
+                                       ;; the actual content
     jp gc_erase_row
 
 ;;-----------------------------------------------------------------
@@ -2969,10 +2990,9 @@ gdoi_build:
     ld a, (gc_intent_x)
     ld c, a
     ld d, #10
-    ld e, #16                          ;; was 20 — with ENEMY_PAIR_X1=64 that
-                                        ;; reached x=84, past the 80-byte
-                                        ;; screen edge (corrupting the next
-                                        ;; scanline group); 16 stays in bounds
+    ld e, #8                           ;; icon (4) + up to 2-digit number
+                                        ;; (4) — was 20, then 16 (both just
+                                        ;; padding vs the real content)
     call gc_erase_row
 
     ld b, #COMBAT_INTENT_Y
