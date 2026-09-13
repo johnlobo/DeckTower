@@ -89,6 +89,12 @@ gc_anim_y:         .db 0
 gc_anim_value:     .db 0
 gc_anim_frames:    .db 0
 gc_hud_cursor_x:   .db 0
+gc_hud_badge_count: .db 0  ;; player HUD: this call's active-badge count
+gc_hud_pstat_count: .db 0  ;; player HUD: last call's active-badge count —
+                            ;; floor for the erase width so a badge that
+                            ;; just expired doesn't linger forever
+                            ;; (nothing would ever erase that far right
+                            ;; again once the count shrinks)
 gc_eff_color:      .db 0
 gc_eff_base:       .db 0
 gc_stat_icon:    .db 0
@@ -1967,13 +1973,57 @@ gc_draw_big_digit_at:
 ;;
 game_combat_draw_hud::
     ;; Badges are packed contiguously (no reserved gaps for absent status
-    ;; icons) — a full-width erase first, since a badge that was showing
-    ;; last frame but isn't active this frame may now sit past where the
-    ;; last active badge ends.
+    ;; icons) — pre-count how many are ACTUALLY active right now (LIFE+
+    ;; SHIELD always, STR/DEX/WEAK/VULN only if nonzero) so the erase only
+    ;; spans that many badge-slots, not a fixed LIFE+SHIELD+STR+DEX+WEAK+
+    ;; VULN worst case. Floored against gc_hud_pstat_count (the count THIS
+    ;; SAME routine last drew) — a badge that just expired (count shrank
+    ;; since last call) still needs erasing out to where it used to sit,
+    ;; or it lingers forever since nothing else ever reaches that far right.
+    ld a, #2                          ;; LIFE + SHIELD, always drawn
+    ld (gc_hud_badge_count), a
+    ld a, (pc_state+pc_status_str)
+    or a
+    jr z, gchud_pcount_no_str
+    ld hl, #gc_hud_badge_count
+    inc (hl)
+gchud_pcount_no_str:
+    ld a, (pc_state+pc_status_dex)
+    or a
+    jr z, gchud_pcount_no_dex
+    ld hl, #gc_hud_badge_count
+    inc (hl)
+gchud_pcount_no_dex:
+    ld a, (pc_state+pc_status_weak)
+    or a
+    jr z, gchud_pcount_no_weak
+    ld hl, #gc_hud_badge_count
+    inc (hl)
+gchud_pcount_no_weak:
+    ld a, (pc_state+pc_status_vuln)
+    or a
+    jr z, gchud_pcount_no_vuln
+    ld hl, #gc_hud_badge_count
+    inc (hl)
+gchud_pcount_no_vuln:
+
+    ld a, (gc_hud_badge_count)
+    ld b, a
+    ld a, (gc_hud_pstat_count)
+    cp b
+    jr nc, gchud_pcount_have_max      ;; prev >= cur: keep prev (in a)
+    ld a, b                           ;; cur > prev: use cur
+gchud_pcount_have_max:
+    ld (gc_hud_pstat_count), a        ;; stash for NEXT call's own floor
+    ld c, a
+    add a, a
+    add a, a
+    add a, c                          ;; a = count*5 (icon+number slot width)
+    ld e, a
+
     ld b, #COMBAT_HUD_Y
     ld c, #PLAYER_X
     ld d, #(S_SMALL_ICONS_HEIGHT+S_SMALL_NUMBERS_HEIGHT)
-    ld e, #30                         ;; room for LIFE+SHIELD+STR+DEX+WEAK+VULN
     call gc_erase_row
 
     ld a, #PLAYER_X

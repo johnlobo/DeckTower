@@ -101,8 +101,8 @@ COMBAT_ARROW_Y  = 18   ;; px, target-selection arrow (17px tall) — just above
 
 COMBAT_HAND_MAX     = 10
 COMBAT_HAND_X       = 9    ;; bytes, left edge of leftmost card (centers 10-card fan on 80-byte screen)
-COMBAT_HAND_Y        = 120  ;; px, top edge of an unselected card. Was 110;
-                             ;; +10px per user direction.
+COMBAT_HAND_Y        = 119  ;; px, top edge of an unselected card. Was 110,
+                             ;; then 120 (+10px); now -1px per user direction.
 COMBAT_HAND_SPACING = 6    ;; bytes between consecutive card starts (< width = overlap)
 COMBAT_HAND_RAISE   = 5    ;; px the selected card is drawn higher than the rest
 CARD_EMPTY = 0xff
