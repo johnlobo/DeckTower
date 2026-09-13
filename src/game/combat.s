@@ -95,6 +95,12 @@ gc_hud_pstat_count: .db 0  ;; player HUD: last call's active-badge count —
                             ;; just expired doesn't linger forever
                             ;; (nothing would ever erase that far right
                             ;; again once the count shrinks)
+gc_hud_estat_count: .db 0  ;; single-enemy HUD: same idea as gc_hud_pstat_
+                            ;; count, but for the one active enemy slot in
+                            ;; a single-enemy fight. Also the erase width
+                            ;; gc_erase_dead_enemies reuses when that enemy
+                            ;; dies (whatever this last held IS what's on
+                            ;; screen for it).
 gc_eff_color:      .db 0
 gc_eff_base:       .db 0
 gc_stat_icon:    .db 0
@@ -1052,10 +1058,16 @@ gc_erase_dead_enemies:
     ld b, #COMBAT_HUD_Y
     ld c, #ENEMY_X
     ld d, #(S_SMALL_ICONS_HEIGHT+S_SMALL_NUMBERS_HEIGHT)
-    ld e, #20                          ;; matches game_combat_draw_hud's own
-    call gc_erase_row                  ;; single-enemy erase width (4 badges
-                                        ;; max: LIFE+SHIELD+VULN+POISON, 5B
-                                        ;; each — was 24)
+    ld a, (gc_hud_estat_count)        ;; whatever game_combat_draw_hud last
+                                       ;; actually drew for this enemy —
+                                       ;; exactly what's on screen to erase
+    ld c, a
+    add a, a
+    add a, a
+    add a, c                          ;; a = count*5
+    ld e, a
+    ld c, #ENEMY_X
+    call gc_erase_row
     ld c, #ENEMY_X
     jp gc_erase_intention_icon
 
@@ -2106,13 +2118,41 @@ gchud_no_pvuln:
 
     ld a, (combat_enemy_count)
     cp #2
-    jr z, gchud_pair
+    jp z, gchud_pair
+
+    ld a, #2                          ;; LIFE + SHIELD, always drawn
+    ld (gc_hud_badge_count), a
+    ld a, (ec_state+ec_status_vuln)
+    or a
+    jr z, gchud_ecount_no_vuln
+    ld hl, #gc_hud_badge_count
+    inc (hl)
+gchud_ecount_no_vuln:
+    ld a, (ec_state+ec_status_poison)
+    or a
+    jr z, gchud_ecount_no_poison
+    ld hl, #gc_hud_badge_count
+    inc (hl)
+gchud_ecount_no_poison:
+
+    ld a, (gc_hud_badge_count)
+    ld b, a
+    ld a, (gc_hud_estat_count)
+    cp b
+    jr nc, gchud_ecount_have_max      ;; prev >= cur: keep prev (in a)
+    ld a, b                           ;; cur > prev: use cur
+gchud_ecount_have_max:
+    ld (gc_hud_estat_count), a        ;; stash for NEXT call's own floor
+                                       ;; (and gc_erase_dead_enemies' erase)
+    ld c, a
+    add a, a
+    add a, a
+    add a, c                          ;; a = count*5 (icon+number slot width)
+    ld e, a
 
     ld b, #COMBAT_HUD_Y
     ld c, #ENEMY_X
     ld d, #(S_SMALL_ICONS_HEIGHT+S_SMALL_NUMBERS_HEIGHT)
-    ld e, #20                          ;; 4 badges max (LIFE+SHIELD+VULN+
-                                        ;; POISON), 5B each — was 24
     call gc_erase_row
 
     ld a, #ENEMY_X
