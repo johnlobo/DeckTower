@@ -94,7 +94,6 @@ S_CARDS_HEIGHT = 42   ;; px — 1px shadow line added at the bottom of the art
 COMBAT_DECK_MAX  = 30
 COMBAT_DRAW_SIZE = 5
 COMBAT_PILES_Y = 176   ;; px, tiny draw/discard/exhaust-pile counters below the desc line
-COMBAT_ENDTURN_Y = 186 ;; px, static "ENTER: END TURN" hint, near the bottom edge
 COMBAT_INTENT_Y = 35   ;; px, enemy's upcoming pattern step, just above its sprite
 COMBAT_ARROW_Y  = 18   ;; px, target-selection arrow (17px tall) — just above
                         ;; COMBAT_INTENT_Y, two-enemy encounters only
@@ -191,11 +190,6 @@ COMBAT_DESC_Y = 165   ;; px, below the card fan (bottom ~151px) — must clear i
 ;;   Esc handler (gc_hand_key_actions): leaves aim mode without playing the
 ;;   card — no energy spent, card stays in hand — hides the arrow, returns
 ;;   to normal Left/Right hand nav. No-op if not currently aiming.
-;;   Modified: AF, BC, DE, HL
-
-;; game_combat_draw_endturn_hint
-;;   Static "ENTER: END TURN" text, call once when combat starts — never
-;;   redrawn afterward, nothing ever overlaps that row.
 ;;   Modified: AF, BC, DE, HL
 
 ;; game_combat_draw_piles

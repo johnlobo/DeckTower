@@ -274,15 +274,19 @@ gdc_off_done:
 ;; other; stairs and card are pinned at FIXED x so the gap between coin and
 ;; stairs stays reserved for a future potion display, per user direction —
 ;; only heart/coin/their numbers use a running cursor (gc_tb_x).
-TOPBAR_Y            = 6    ;; icon top — nothing else lives above
+TOPBAR_Y            = 8    ;; icon top — nothing else lives above
                              ;; COMBAT_ARROW_Y (18). Was 2; bumped +4 so it
                              ;; clears the combat background tilemap's top
                              ;; frame row (assets/maps/combat.tmx row 0,
-                             ;; 8px tall) instead of overlapping it.
-TOPBAR_NUM_Y         = 8    ;; small-digit font is 5px vs the icon's 8px —
+                             ;; 8px tall) instead of overlapping it; +2 more
+                             ;; per user direction.
+TOPBAR_NUM_Y         = 10   ;; small-digit font is 5px vs the icon's 8px —
                              ;; +2 roughly centres it against the icon
 TOPBAR_ICON_NUM_GAP  = 1    ;; bytes, icon -> its own number
 TOPBAR_SEG_GAP       = 4    ;; bytes, life segment -> coin icon
+TOPBAR_LIFE_X        = 4    ;; bytes, heart icon left edge. Was 2; +2 bytes
+                             ;; (4px) per user direction — gold (chained
+                             ;; after life via gc_tb_x) moves with it.
 TOPBAR_STAIRS_X      = 50   ;; fixed — reserves the coin..stairs gap for a
                              ;; future potion display (worst case life+gold
                              ;; both hit max digit width and still end
@@ -301,7 +305,7 @@ TOPBAR_PEN           = 15   ;; white, same convention as gc_draw_status_icon
 game_combat_draw_topbar::
     ld a, #TOPBAR_Y
     ld b, a
-    ld c, #2
+    ld c, #TOPBAR_LIFE_X
     ld de, #0xC000
     call cpct_getScreenPtr_asm
     ex de, hl
@@ -310,7 +314,7 @@ game_combat_draw_topbar::
     ld b, #S_TOPBAR_ICONS_HEIGHT
     call cpct_drawSprite_asm
 
-    ld a, #(2+S_TOPBAR_ICONS_WIDTH+TOPBAR_ICON_NUM_GAP)
+    ld a, #(TOPBAR_LIFE_X+S_TOPBAR_ICONS_WIDTH+TOPBAR_ICON_NUM_GAP)
     ld c, a
     ld b, #TOPBAR_NUM_Y
     ld a, (pc_state+pc_life)

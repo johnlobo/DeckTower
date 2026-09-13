@@ -168,7 +168,6 @@
 .globl combat_abandon
 .globl combat_encounter_type
 .globl game_combat_draw_piles
-.globl game_combat_draw_endturn_hint
 .globl game_combat_draw_intention
 .globl game_combat_draw_target_arrow
 .globl game_combat_draw_topbar

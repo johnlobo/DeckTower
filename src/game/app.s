@@ -12,7 +12,7 @@
 
 .area _DATA
 
-_game_version_string: .asciz " DECKTOWER V.223"
+_game_version_string: .asciz " DECKTOWER V.224"
 
 ;; 0 = map screen, 1 = combat screen. Space on the map switches to combat
 ;; (TEMP: always the same placeholder fight — no map->combat wiring per node
@@ -166,7 +166,6 @@ gau_enter_combat:
    call game_combat_draw_intention
    call game_combat_draw_target_arrow
    call game_combat_draw_hud
-   call game_combat_draw_endturn_hint
    ld hl, #gc_turn_s_player
    call gc_show_banner
    jp gau_common

@@ -69,7 +69,6 @@ gc_hud_buf: .ds 20
 gc_piles_s_deck: .asciz "DECK:"
 gc_piles_s_disc: .asciz "DSC:"
 gc_piles_s_exh:  .asciz "EXH:"
-gc_endturn_s:    .asciz "ENTER: END TURN"
 gc_play_id:   .db 0
 gc_play_cost: .db 0
 gc_intent_val:  .db 0
@@ -3140,10 +3139,12 @@ game_combat_end_turn::
 ;;
 game_combat_draw_piles::
     ld b, #COMBAT_PILES_Y            ;; self-erasing (no longer covered by
-    ld c, #2                          ;; gc_erase_hand_area) — only called
+    ld c, #4                          ;; gc_erase_hand_area) — only called
     ld d, #9                          ;; where a count actually changes, not
     ld e, #16                         ;; on every card-selection move
-    call gc_erase_row
+    call gc_erase_row                 ;; c=4: was 2, +2 bytes (4px) right —
+                                       ;; per user direction, all pile texts
+                                       ;; except energy moved right
     ld hl, #gc_piles_s_deck
     ld de, #gc_hud_buf
     call sys_text_str_copy
@@ -3152,7 +3153,7 @@ game_combat_draw_piles::
     xor a
     ld (de), a
     ld b, #COMBAT_PILES_Y
-    ld c, #2
+    ld c, #4
     ld de, #0xC000
     call cpct_getScreenPtr_asm
     ex de, hl
@@ -3161,7 +3162,7 @@ game_combat_draw_piles::
     call sys_text_draw_string
 
     ld b, #COMBAT_PILES_Y
-    ld c, #20
+    ld c, #22                         ;; was 20, +2 bytes (4px)
     ld d, #9
     ld e, #18
     call gc_erase_row
@@ -3173,7 +3174,7 @@ game_combat_draw_piles::
     xor a
     ld (de), a
     ld b, #COMBAT_PILES_Y
-    ld c, #20
+    ld c, #22
     ld de, #0xC000
     call cpct_getScreenPtr_asm
     ex de, hl
@@ -3182,7 +3183,7 @@ game_combat_draw_piles::
     call sys_text_draw_string
 
     ld b, #COMBAT_PILES_Y
-    ld c, #38
+    ld c, #40                         ;; was 38, +2 bytes (4px)
     ld d, #9
     ld e, #18
     call gc_erase_row
@@ -3194,7 +3195,7 @@ game_combat_draw_piles::
     xor a
     ld (de), a
     ld b, #COMBAT_PILES_Y
-    ld c, #38
+    ld c, #40
     ld de, #0xC000
     call cpct_getScreenPtr_asm
     ex de, hl
@@ -3232,21 +3233,3 @@ game_combat_draw_piles::
     call sys_text_draw_string
     ret
 
-;;-----------------------------------------------------------------
-;;
-;; game_combat_draw_endturn_hint
-;;
-;;  See combat.h.s. Static text, call once (combat entry) — nothing ever
-;;  redraws over this row, no need to repeat it on every hand redraw.
-;;  Modified: AF, BC, DE, HL
-;;
-game_combat_draw_endturn_hint::
-    ld b, #COMBAT_ENDTURN_Y
-    ld c, #2
-    ld de, #0xC000
-    call cpct_getScreenPtr_asm
-    ex de, hl
-    ld hl, #gc_endturn_s
-    ld c, #0
-    call sys_text_draw_string
-    ret
