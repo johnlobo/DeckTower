@@ -93,15 +93,16 @@ S_CARDS_HEIGHT = 42   ;; px — 1px shadow line added at the bottom of the art
 ;;------------------------------------------------------------------------------
 COMBAT_DECK_MAX  = 30
 COMBAT_DRAW_SIZE = 5
-COMBAT_PILES_Y = 180   ;; px, tiny draw/discard/exhaust-pile counters below the desc line.
-                       ;; Was 176; +4px per user direction.
+COMBAT_PILES_Y = 181   ;; px, tiny draw/discard/exhaust-pile counters below the desc line.
+                       ;; Was 176, then 180 (+4px); now +1px more per user direction.
 COMBAT_INTENT_Y = 35   ;; px, enemy's upcoming pattern step, just above its sprite
 COMBAT_ARROW_Y  = 18   ;; px, target-selection arrow (17px tall) — just above
                         ;; COMBAT_INTENT_Y, two-enemy encounters only
 
 COMBAT_HAND_MAX     = 10
 COMBAT_HAND_X       = 9    ;; bytes, left edge of leftmost card (centers 10-card fan on 80-byte screen)
-COMBAT_HAND_Y        = 110  ;; px, top edge of an unselected card
+COMBAT_HAND_Y        = 120  ;; px, top edge of an unselected card. Was 110;
+                             ;; +10px per user direction.
 COMBAT_HAND_SPACING = 6    ;; bytes between consecutive card starts (< width = overlap)
 COMBAT_HAND_RAISE   = 5    ;; px the selected card is drawn higher than the rest
 CARD_EMPTY = 0xff
@@ -111,10 +112,12 @@ CARD_EMPTY = 0xff
 ;; fan and the selected card's short status text). Same table-driven dispatch
 ;; as game/map.s's game_map_update (sys_input_generic_update, own debounce).
 ;;------------------------------------------------------------------------------
-COMBAT_DESC_Y = 169   ;; px, below the card fan (bottom ~151px) — must clear it,
-                      ;; the previous COMBAT_DESC_Y=170 cut a black line through
-                      ;; the cards (their box goes to y=151/146, desc box was inside).
-                      ;; Was 165; +4px per user direction.
+COMBAT_DESC_Y = 170   ;; px, below the card fan (bottom ~161px now COMBAT_
+                      ;; HAND_Y moved +10px) — must clear it, an earlier
+                      ;; COMBAT_DESC_Y=170 (coincidentally the same value,
+                      ;; back when the fan sat 10px higher) cut a black
+                      ;; line through the cards. Was 165, then 169 (+4px),
+                      ;; now +1px more per user direction.
 
 ;;------------------------------------------------------------------------------
 ;; Public variables
