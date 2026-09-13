@@ -808,7 +808,8 @@ game_combat_draw_desc::
     add hl, de
     ld a, (hl)                      ;; raw card id (may carry CARD_UPGRADED_BIT)
     ld b, #COMBAT_DESC_Y
-    ld c, #2                        ;; x=2 bytes, per user direction
+    ld c, #4                        ;; x=4 bytes — was 2, +2 bytes (4px) per
+                                     ;; user direction
     call gc_draw_card_desc
 
     call gc_draw_desc_effective

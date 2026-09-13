@@ -93,7 +93,8 @@ S_CARDS_HEIGHT = 42   ;; px — 1px shadow line added at the bottom of the art
 ;;------------------------------------------------------------------------------
 COMBAT_DECK_MAX  = 30
 COMBAT_DRAW_SIZE = 5
-COMBAT_PILES_Y = 176   ;; px, tiny draw/discard/exhaust-pile counters below the desc line
+COMBAT_PILES_Y = 180   ;; px, tiny draw/discard/exhaust-pile counters below the desc line.
+                       ;; Was 176; +4px per user direction.
 COMBAT_INTENT_Y = 35   ;; px, enemy's upcoming pattern step, just above its sprite
 COMBAT_ARROW_Y  = 18   ;; px, target-selection arrow (17px tall) — just above
                         ;; COMBAT_INTENT_Y, two-enemy encounters only
@@ -110,9 +111,10 @@ CARD_EMPTY = 0xff
 ;; fan and the selected card's short status text). Same table-driven dispatch
 ;; as game/map.s's game_map_update (sys_input_generic_update, own debounce).
 ;;------------------------------------------------------------------------------
-COMBAT_DESC_Y = 165   ;; px, below the card fan (bottom ~151px) — must clear it,
+COMBAT_DESC_Y = 169   ;; px, below the card fan (bottom ~151px) — must clear it,
                       ;; the previous COMBAT_DESC_Y=170 cut a black line through
-                      ;; the cards (their box goes to y=151/146, desc box was inside)
+                      ;; the cards (their box goes to y=151/146, desc box was inside).
+                      ;; Was 165; +4px per user direction.
 
 ;;------------------------------------------------------------------------------
 ;; Public variables
@@ -286,4 +288,6 @@ ENEMY_Y  = 45   ;; px
 ;; stays in hand). See game_combat_play_selected / game_combat_draw_target_
 ;; arrow / game_combat_cancel_targeting just above.
 ENEMY_PAIR_X0 = 44   ;; bytes, left enemy
-ENEMY_PAIR_X1 = 64   ;; bytes, right enemy
+ENEMY_PAIR_X1 = 62   ;; bytes, right enemy — was 64, -2 bytes (4px) left per
+                      ;; user direction (sprite, intention icon, status
+                      ;; effects all read this same constant, see combat.s)

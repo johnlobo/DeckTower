@@ -283,15 +283,15 @@ TOPBAR_Y            = 8    ;; icon top — nothing else lives above
 TOPBAR_NUM_Y         = 10   ;; small-digit font is 5px vs the icon's 8px —
                              ;; +2 roughly centres it against the icon
 TOPBAR_ICON_NUM_GAP  = 1    ;; bytes, icon -> its own number
-TOPBAR_SEG_GAP       = 4    ;; bytes, life segment -> coin icon
+TOPBAR_SEG_GAP       = 8    ;; bytes, life segment -> coin icon
 TOPBAR_LIFE_X        = 4    ;; bytes, heart icon left edge. Was 2; +2 bytes
                              ;; (4px) per user direction — gold (chained
                              ;; after life via gc_tb_x) moves with it.
-TOPBAR_STAIRS_X      = 50   ;; fixed — reserves the coin..stairs gap for a
+TOPBAR_STAIRS_X      = 46   ;; fixed — reserves the coin..stairs gap for a
                              ;; future potion display (worst case life+gold
                              ;; both hit max digit width and still end
                              ;; around x=36, leaving a real gap)
-TOPBAR_CARD_X        = 70
+TOPBAR_CARD_X        = 66
 TOPBAR_PEN           = 15   ;; white, same convention as gc_draw_status_icon
 
 ;;-----------------------------------------------------------------
