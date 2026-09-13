@@ -274,9 +274,12 @@ gdc_off_done:
 ;; other; stairs and card are pinned at FIXED x so the gap between coin and
 ;; stairs stays reserved for a future potion display, per user direction —
 ;; only heart/coin/their numbers use a running cursor (gc_tb_x).
-TOPBAR_Y            = 2    ;; icon top — nothing else lives above
-                             ;; COMBAT_ARROW_Y (18)
-TOPBAR_NUM_Y         = 4    ;; small-digit font is 5px vs the icon's 8px —
+TOPBAR_Y            = 6    ;; icon top — nothing else lives above
+                             ;; COMBAT_ARROW_Y (18). Was 2; bumped +4 so it
+                             ;; clears the combat background tilemap's top
+                             ;; frame row (assets/maps/combat.tmx row 0,
+                             ;; 8px tall) instead of overlapping it.
+TOPBAR_NUM_Y         = 8    ;; small-digit font is 5px vs the icon's 8px —
                              ;; +2 roughly centres it against the icon
 TOPBAR_ICON_NUM_GAP  = 1    ;; bytes, icon -> its own number
 TOPBAR_SEG_GAP       = 4    ;; bytes, life segment -> coin icon
