@@ -143,6 +143,7 @@
 .globl _s_font_0
 .globl _g_palette0
 .globl _g_combat_tilemap
+.globl _g_generic_tilemap
 
 ;; game/combat.s
 .globl pc_state
@@ -183,6 +184,7 @@
 .globl gc_desc_name_len
 .globl gc_desc_upgraded
 .globl gc_erase_row
+.globl game_draw_generic_background
 .globl gc_hit_anim_tick
 .globl gc_show_banner
 .globl gc_turn_s_player

@@ -538,7 +538,7 @@ mkt_draw_hint:
 ;;   slots, row 2, the arrow, the description, and the hint.
 ;;   Modified: AF, BC, DE, HL
 mkt_draw_all:
-    call sys_render_clear_front_buffer
+    call game_draw_generic_background
     call game_combat_draw_topbar
 
     ld hl, #mkt_s_title
@@ -739,7 +739,7 @@ mkt_leave:
     call game_map_mark_visited
     xor a
     ld (_app_state), a
-    call sys_render_clear_front_buffer
+    call game_draw_generic_background
     jp game_map_render_all
 
 ;;-----------------------------------------------------------------
@@ -771,7 +771,7 @@ merp_ok:
     ld (mkt_pick_cursor), a
     ld a, #MARKET_STATE_REMOVE_PICKER
     ld (mkt_state), a
-    call sys_render_clear_front_buffer
+    call game_draw_generic_background
     call game_combat_draw_topbar
     jp mkt_draw_picker
 
@@ -1180,7 +1180,7 @@ mup_space:
 
     xor a
     ld (mkt_state), a
-    call sys_render_clear_front_buffer
+    call game_draw_generic_background
     call game_combat_draw_topbar
     jp mkt_draw_all
 mup_esc:
@@ -1192,6 +1192,6 @@ mup_esc:
     ld (mkt_input_locked), a
     xor a
     ld (mkt_state), a
-    call sys_render_clear_front_buffer
+    call game_draw_generic_background
     call game_combat_draw_topbar
     jp mkt_draw_all

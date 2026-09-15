@@ -137,7 +137,7 @@ grs_check_ok:
     ld a, #2
     ld (_app_state), a
 
-    call sys_render_clear_front_buffer
+    call game_draw_generic_background
     jp game_reward_draw_all
 
 ;;-----------------------------------------------------------------
@@ -471,5 +471,5 @@ gru_esc:
 gru_resolve:
     xor a
     ld (_app_state), a
-    call sys_render_clear_front_buffer
+    call game_draw_generic_background
     jp game_map_render_all

@@ -104,7 +104,7 @@ game_rest_start::
     ld a, #4
     ld (_app_state), a
 
-    call sys_render_clear_front_buffer
+    call game_draw_generic_background
     call game_combat_draw_topbar     ;; gold/level/step/deck — reused outside
                                       ;; combat, same as node_placeholder.s
     jp rest_draw_choice
@@ -813,7 +813,7 @@ rdcc_color_set:
 ;;   plus a generic "press any key" line.
 ;;   Modified: AF, BC, DE, HL
 rest_draw_result:
-    call sys_render_clear_front_buffer
+    call game_draw_generic_background
     call game_combat_draw_topbar
     call rest_draw_life
     ld b, #REST_RESULT_Y
@@ -986,7 +986,7 @@ ruc_enter_picker:
     ld (rest_pick_cursor), a
     ld a, #REST_STATE_PICKER
     ld (rest_state), a
-    call sys_render_clear_front_buffer
+    call game_draw_generic_background
     call game_combat_draw_topbar
     jp rest_draw_picker
 ruc_do_heal:
@@ -1103,7 +1103,7 @@ rup_space:
     ld (rest_pick_deck_idx), a
     ld a, #REST_STATE_CONFIRM
     ld (rest_state), a
-    call sys_render_clear_front_buffer
+    call game_draw_generic_background
     call game_combat_draw_topbar
     jp rest_draw_confirm
 rup_esc:
@@ -1115,7 +1115,7 @@ rup_esc:
     ld (rest_input_locked), a
     ld a, #REST_STATE_CHOICE
     ld (rest_state), a
-    call sys_render_clear_front_buffer
+    call game_draw_generic_background
     call game_combat_draw_topbar
     jp rest_draw_choice
 
@@ -1168,7 +1168,7 @@ ruco_esc:
     ld (rest_input_locked), a
     ld a, #REST_STATE_PICKER
     ld (rest_state), a
-    call sys_render_clear_front_buffer
+    call game_draw_generic_background
     call game_combat_draw_topbar
     jp rest_draw_picker
 
@@ -1190,11 +1190,11 @@ rest_update_waitkey:
     call game_map_mark_visited
     xor a
     ld (_app_state), a
-    call sys_render_clear_front_buffer
+    call game_draw_generic_background
     jp game_map_render_all
 ruw_back_choice:
     ld a, #REST_STATE_CHOICE
     ld (rest_state), a
-    call sys_render_clear_front_buffer
+    call game_draw_generic_background
     call game_combat_draw_topbar
     jp rest_draw_choice

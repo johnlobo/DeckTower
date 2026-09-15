@@ -586,6 +586,29 @@ gc_tb_draw_glyph:
     ret
 
 ;;-----------------------------------------------------------------
+;; game_draw_generic_background
+;;   Draws the shared node-screen background (assets/maps/generic.tmx) over
+;;   the whole mode-0 screen — every non-combat screen (map, market, rest,
+;;   event, chest, reward) calls this instead of sys_render_clear_front_
+;;   buffer at each of its own full-redraw points. Same 20x25 dimensions
+;;   and same tileset as combat's own background (assets/maps/combat-
+;;   tileset.png), so no separate cpct_etm_setDrawTilemap4x8_ag_asm call is
+;;   needed here — game_combat_init_background already configured that
+;;   tileset + these exact dimensions once at boot (game/combat.s), before
+;;   any screen (map included) ever draws. Only the tilemap pointer passed
+;;   to the draw call differs from game_combat_draw_background's.
+;;   Input:
+;;   Output:
+;;   Modified: AF, BC, DE, HL
+;;-----------------------------------------------------------------
+game_draw_generic_background::
+    ld hl, #0xC000                     ;; screen start, char line 0, 4-byte
+                                       ;; aligned -- satisfies drawTilemap's
+                                       ;; alignment requirement trivially
+    ld de, #_g_generic_tilemap
+    jp cpct_etm_drawTilemap4x8_ag_asm
+
+;;-----------------------------------------------------------------
 ;; _card_buf -- resident 336-byte staging buffer for one card frame,
 ;; copied out of extra RAM bank 0 by gc_draw_card before each blit.
 ;; Own area so build_config.mk can pin it with -Wl-b_CARD_BUF.

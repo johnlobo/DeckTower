@@ -96,7 +96,7 @@ gcs_card:
     ld a, #1
     ld (chest_got_card), a
 gcs_draw:
-    call sys_render_clear_front_buffer
+    call game_draw_generic_background
     call game_combat_draw_topbar
     jp chest_draw_result
 
@@ -213,5 +213,5 @@ game_chest_update::
     call game_map_mark_visited
     xor a
     ld (_app_state), a
-    call sys_render_clear_front_buffer
+    call game_draw_generic_background
     jp game_map_render_all

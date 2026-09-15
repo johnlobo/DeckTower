@@ -853,7 +853,7 @@ ges_branch_set:
 ;;  Modified: AF, BC, DE, HL
 ;;
 game_map_render_all::
-    call sys_render_clear_front_buffer
+    call game_draw_generic_background
     call game_combat_draw_topbar     ;; gold/level/step/deck — reused outside
                                       ;; combat, same as rest.s/node_
                                       ;; placeholder.s; MAP_Y_OFFSET (map.h.s)

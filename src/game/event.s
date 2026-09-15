@@ -93,7 +93,7 @@ game_event_start::
     ld a, #5
     ld (_app_state), a
 
-    call sys_render_clear_front_buffer
+    call game_draw_generic_background
     call game_combat_draw_topbar
     jp event_draw_choice
 
@@ -276,7 +276,7 @@ edsa_have_x:
 ;;   Shows event_msg_ptr plus a generic "press any key" line.
 ;;   Modified: AF, BC, DE, HL
 event_draw_result:
-    call sys_render_clear_front_buffer
+    call game_draw_generic_background
     call game_combat_draw_topbar
     ld b, #EVENT_RESULT_Y
     ld c, #2
@@ -474,5 +474,5 @@ event_update_waitkey:
     call game_map_mark_visited
     xor a
     ld (_app_state), a
-    call sys_render_clear_front_buffer
+    call game_draw_generic_background
     jp game_map_render_all

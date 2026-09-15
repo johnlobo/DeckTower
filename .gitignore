@@ -16,6 +16,7 @@ src/assets/sprites/small_icons.h
 src/assets/sprites/enemy_*_pack.h
 src/assets/maps/combat-tileset.h
 src/assets/maps/combat.h
+src/assets/maps/generic.h
 # enemy_N.bin slices live under obj/ (see cfg/compression.mk) so BIN2C
 # doesn't pick them up; obj/ is already ignored above.
 
