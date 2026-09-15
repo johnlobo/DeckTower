@@ -154,8 +154,21 @@ grd_draw_band:
     ld b, #176
     ld c, #0
     ld de, #0xC000
-    call cpct_getScreenPtr_asm
-    ex de, hl
+    call cpct_getScreenPtr_asm      ;; hl = screen addr for (x=0,y=176) —
+                                     ;; drawTilemap4x8_ag_asm wants its
+                                     ;; dest in HL, NOT DE (unlike
+                                     ;; cpct_drawSprite_asm/sys_text_draw_
+                                     ;; string's DE convention used
+                                     ;; elsewhere in this file — the earlier
+                                     ;; "ex de,hl" here was copy-pasted from
+                                     ;; those and swapped the computed
+                                     ;; address into DE, which the very next
+                                     ;; line then overwrote with the tilemap
+                                     ;; pointer — HL was left holding the
+                                     ;; untouched 0xC000 input, so the band
+                                     ;; always drew at the top of the screen
+                                     ;; regardless of Y. Real bug, user-
+                                     ;; reported.
     ld de, #_g_band_tilemap
     jp cpct_etm_drawTilemap4x8_ag_asm
 
