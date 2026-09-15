@@ -185,6 +185,20 @@ game_reward_draw_all:
     ld c, #REWARD_TITLE_PEN          ;; Sky Blue, per user direction
     call sys_text_draw_string
 
+    ;; coin icon (topbar_icons.png, same sprite as the topbar's own gold
+    ;; badge) before the "GOLD FOUND:" text, per user direction.
+    ld b, #REWARD_GOLD_Y
+    ld c, #6                        ;; was 2, +4 bytes (8px) per user
+                                     ;; direction — clears the generic
+                                     ;; background's left border column
+    ld de, #0xC000
+    call cpct_getScreenPtr_asm
+    ex de, hl
+    ld hl, #(_s_topbar_icons_0+TOPBAR_ICON_GOLD*S_TOPBAR_ICONS_WIDTH*S_TOPBAR_ICONS_HEIGHT)
+    ld c, #S_TOPBAR_ICONS_WIDTH
+    ld b, #S_TOPBAR_ICONS_HEIGHT
+    call cpct_drawSprite_asm
+
     ld hl, #reward_s_gold
     ld de, #reward_buf
     call sys_text_str_copy
@@ -193,9 +207,7 @@ game_reward_draw_all:
     xor a
     ld (de), a
     ld b, #REWARD_GOLD_Y
-    ld c, #6                        ;; was 2, +4 bytes (8px) per user
-                                     ;; direction — clears the generic
-                                     ;; background's left border column
+    ld c, #(6+S_TOPBAR_ICONS_WIDTH+1)  ;; icon + 1-byte gap
     ld de, #0xC000
     call cpct_getScreenPtr_asm
     ex de, hl
@@ -232,18 +244,11 @@ game_reward_draw_all:
     ld c, #(REWARD_CARD_X0+REWARD_CARD_SPACING*2)
     call grd_draw_card
 
-    ld b, #REWARD_CARD_Y                          ;; "SKIP" — 4th selectable
-    ld c, #(REWARD_CARD_X0+REWARD_CARD_SPACING*3) ;; option, text only, no
-    ld de, #0xC000                                ;; card sprite, same
-    call cpct_getScreenPtr_asm                    ;; spacing as the cards
-    ex de, hl
-    ld hl, #reward_s_skip
-    ld c, #0
-    call sys_text_draw_string
-
-    ;; market.png frame 0 (exit icon), reused here for SKIP per user
-    ;; direction. Unpack market_pack, draw frame 0 (_scratch_buf+0).
-    ;; See src/sys/compression.h.s.
+    ;; SKIP — 4th selectable option, no card sprite, same spacing as the
+    ;; cards. Icon drawn first, text after, per user direction.
+    ;; market.png frame 0 (exit icon), reused here for SKIP. Unpack
+    ;; market_pack, draw frame 0 (_scratch_buf+0). See src/sys/
+    ;; compression.h.s.
     ld hl, #_market_pack_end
     ld de, #(S_MARKET_WIDTH * S_MARKET_HEIGHT * 2)
     call sys_compression_unpack
@@ -257,6 +262,15 @@ game_reward_draw_all:
     ld c, #S_MARKET_WIDTH
     ld b, #S_MARKET_HEIGHT
     call cpct_drawSprite_asm
+
+    ld b, #REWARD_CARD_Y
+    ld c, #(REWARD_CARD_X0+REWARD_CARD_SPACING*3)
+    ld de, #0xC000
+    call cpct_getScreenPtr_asm
+    ex de, hl
+    ld hl, #reward_s_skip
+    ld c, #0
+    call sys_text_draw_string
 
     ld b, #REWARD_HINT_Y
     ld c, #6                        ;; was 2, +4 bytes (8px) per user
