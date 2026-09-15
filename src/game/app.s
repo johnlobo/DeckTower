@@ -12,7 +12,7 @@
 
 .area _DATA
 
-_game_version_string: .asciz " DECKTOWER V.235"
+_game_version_string: .asciz " DECKTOWER V.236"
 
 ;; 0 = map screen, 1 = combat screen. Space on the map switches to combat
 ;; (TEMP: always the same placeholder fight — no map->combat wiring per node
@@ -57,10 +57,10 @@ game_app_init::
                                       ;; game_combat_init, which copies
                                       ;; run_deck into combat_deck
    call game_combat_init
-   call game_combat_init_background   ;; one-time: copy combat's background
-                                       ;; tileset out of its bank + configure
-                                       ;; easytilemaps (see its own comment,
-                                       ;; game/combat.s) — never runs again
+   call game_combat_init_background   ;; one-time: copy the shared node-
+                                       ;; screen tileset out of its bank
+                                       ;; (see its own comment, game/
+                                       ;; combat.s) — never runs again
 
    call game_map_init
    ret

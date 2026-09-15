@@ -259,18 +259,28 @@ ICONS_BANK_OFF = 0x2C00     ;; in-bank offset -> banking window 0x6C00
 ;; (same cross-header ordering issue as ui.h.s's S_PLAYER_FRAME_BYTES).
 S_SMALL_ICONS_FRAME_BYTES = 40
 
-;; Combat screen background (assets/maps/combat-tileset.png, 15 tiles x 32 B
-;; = 480 B) is seeded whole into extra-RAM bank 0 at boot (sl_payload_table,
-;; src/sys/loader.s), after ICONS' 560 B. Unlike the other bank families,
-;; this one is copied to its resident buffer (_COMBAT_TILESET_BUF) ONCE at
-;; boot (game_app_init), not per-draw — cpct_etm_setDrawTilemap4x8_ag_asm
-;; bakes the buffer's address into self-modifying code, so the tileset
-;; needs a stable, permanent resident home, not per-frame staging.
+;; Combat/generic/band screen backgrounds all share ONE tileset (assets/
+;; maps/combat-tileset.png, 15 tiles x 32 B = 480 B), seeded whole into
+;; extra-RAM bank 0 at boot (sl_payload_table, src/sys/loader.s), after
+;; ICONS' 560 B. Unlike the other bank families, this one is copied to its
+;; resident buffer (_COMBAT_TILESET_BUF) ONCE at boot (game_app_init), not
+;; per-draw — the buffer needs a stable, permanent resident home, not
+;; per-frame staging, since cpct_etm_setDrawTilemap4x8_ag_asm bakes its
+;; address into self-modifying code. That "set" call is otherwise cheap
+;; (self-modifying immediate operands, no real per-call cost) and MUST be
+;; redone before every draw whose width/height differs from the last draw's
+;; — gc_set_tilemap_20x25 (combat.tmx/generic.tmx, both 20x25) vs
+;; gc_set_tilemap_band (band.tmx, 20x1) configure different view
+;; dimensions against the same tileset pointer; whichever ran last is what
+;; the next drawTilemap4x8_ag_asm call uses, so never assume the boot-time
+;; config is still active.
 COMBAT_BANK     = 0         ;; extra RAM bank combat-tileset.bin is seeded into
 COMBAT_BANK_OFF = 0x2E30    ;; in-bank offset -> banking window 0x6E30
 COMBAT_TILESET_BYTES = 480  ;; 15 tiles x 32 B (4x8-byte 4x8_ag format)
-COMBAT_MAP_WIDTH  = 20      ;; tiles (assets/maps/combat.tmx)
+COMBAT_MAP_WIDTH  = 20      ;; tiles (assets/maps/combat.tmx, generic.tmx)
 COMBAT_MAP_HEIGHT = 25      ;; tiles — 20x25x8px = 160x200px = full mode-0 screen
+BAND_MAP_WIDTH  = 20        ;; tiles (assets/maps/band.tmx) — full screen width
+BAND_MAP_HEIGHT = 1         ;; tiles — one 8px-tall row
 PLAYER_X = 12   ;; bytes (8px closer to centre than the original 8, per user direction)
 PLAYER_Y = 45   ;; px, below the HUD lines, above the card fan
 ENEMY_X  = 56   ;; bytes (8px closer to centre than the original 60) —

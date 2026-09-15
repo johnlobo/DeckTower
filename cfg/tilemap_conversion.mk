@@ -72,12 +72,19 @@ $(eval $(call TMX2C,assets/maps/combat.tmx,g_combat_tilemap,src/assets/maps,,))
 ## Generic screen background (assets/maps/generic.tmx) — every non-combat
 ## node screen (map, market, rest, event, chest, reward), see game/ui.s's
 ## game_draw_generic_background. Same 20x25 dimensions and same tileset
-## (assets/maps/combat-tileset.png) as combat.tmx, so no new tileset
-## conversion or new cpct_etm_setDrawTilemap4x8_ag_asm call is needed —
-## game_combat_init_background's boot-time call already configured that
-## tileset + these exact dimensions; only the tilemap pointer differs
-## per draw call.
+## (assets/maps/combat-tileset.png) as combat.tmx — no new tileset
+## conversion needed, but each draw DOES reconfigure easytilemaps for
+## these dimensions first (gc_set_tilemap_20x25, game/combat.s): another
+## screen may have left a different view configured (band.tmx below).
 $(eval $(call TMX2C,assets/maps/generic.tmx,g_generic_tilemap,src/assets/maps,,))
+
+## Reward-screen band (assets/maps/band.tmx, 20x1 tiles = one 8px-tall row
+## spanning the full screen width) — drawn by game/reward.s AFTER the
+## generic background, at y=176. Same shared tileset as combat.tmx/
+## generic.tmx; a different view config though (gc_set_tilemap_band,
+## game/combat.s — 20x1 instead of 20x25), reconfigured fresh before the
+## draw for the same reason generic.tmx's draw does.
+$(eval $(call TMX2C,assets/maps/band.tmx,g_band_tilemap,src/assets/maps,,))
 
 ## Convert img/level0b.tmx to src/levels/level0b.c and src/levels/level0b.h
 ##		This file contains another tilemap created with Tiled. This macro 

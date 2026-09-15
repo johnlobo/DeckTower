@@ -232,16 +232,14 @@ gc_load_deck_from_run:
 
 ;;-----------------------------------------------------------------
 ;; game_combat_init_background
-;;   One-time boot setup for the combat screen's background tilemap
-;;   (assets/maps/combat.tmx over assets/maps/combat-tileset.png).  Copies
-;;   the 15-tile flat array out of COMBAT_BANK into the permanent resident
-;;   buffer _combat_tileset_buf, then calls
-;;   cpct_etm_setDrawTilemap4x8_ag_asm once to bake that buffer's address
-;;   (and the view/tilemap dimensions) into the drawing routine's
-;;   self-modifying code. Must run before the first
-;;   game_combat_draw_background call — called from game_app_init, well
-;;   before any combat screen is entered. Never needs to run again: the
-;;   tileset/tilemap/dimensions never change.
+;;   One-time boot setup: copies the shared 15-tile flat tileset array out
+;;   of COMBAT_BANK into the permanent resident buffer _combat_tileset_buf.
+;;   Must run before the first draw of any background that uses it
+;;   (combat.tmx, generic.tmx, band.tmx) — called from game_app_init, well
+;;   before any screen is entered. Never needs to run again: the tileset
+;;   bytes themselves never change (only which view dimensions are
+;;   configured against them does — see gc_set_tilemap_20x25/
+;;   gc_set_tilemap_band, called fresh before every draw).
 ;;   Input:
 ;;   Output:
 ;;   Modified: AF, BC, DE, HL
@@ -251,15 +249,38 @@ game_combat_init_background::
     ld de, #_combat_tileset_buf
     ld bc, #COMBAT_TILESET_BYTES
     ld a, #COMBAT_BANK
-    call sys_mem_copy_from_bank
+    jp sys_mem_copy_from_bank
 
+;;-----------------------------------------------------------------
+;; gc_set_tilemap_20x25 (public)
+;;   Configures easytilemaps for a 20x25-tile view (combat.tmx, generic.tmx
+;;   — both this size) against the shared resident tileset. Cheap
+;;   (self-modifying immediate operands only) — call before every draw,
+;;   never assume a previous call (from this screen or another) left the
+;;   right config active; gc_set_tilemap_band uses different dimensions
+;;   against the same tileset and may have run since.
+;;   Modified: AF, BC, DE, HL
+;;-----------------------------------------------------------------
+gc_set_tilemap_20x25::
     ld c, #COMBAT_MAP_WIDTH            ;; width in tiles of the view window
     ld b, #COMBAT_MAP_HEIGHT           ;; height in tiles of the view window
     ld de, #COMBAT_MAP_WIDTH           ;; tilemapWidth -- view == whole map,
                                        ;; no scrolling/viewport needed
     ld hl, #_combat_tileset_buf
-    call cpct_etm_setDrawTilemap4x8_ag_asm
-    ret
+    jp cpct_etm_setDrawTilemap4x8_ag_asm
+
+;;-----------------------------------------------------------------
+;; gc_set_tilemap_band (public)
+;;   Same idea as gc_set_tilemap_20x25 but for the 20x1-tile band.tmx (one
+;;   8px-tall row spanning the whole screen width) — see game/reward.s.
+;;   Modified: AF, BC, DE, HL
+;;-----------------------------------------------------------------
+gc_set_tilemap_band::
+    ld c, #BAND_MAP_WIDTH
+    ld b, #BAND_MAP_HEIGHT
+    ld de, #BAND_MAP_WIDTH
+    ld hl, #_combat_tileset_buf
+    jp cpct_etm_setDrawTilemap4x8_ag_asm
 
 ;;-----------------------------------------------------------------
 ;; game_combat_draw_background
@@ -273,13 +294,13 @@ game_combat_init_background::
 ;;   Modified: AF, BC, DE, HL
 ;;-----------------------------------------------------------------
 game_combat_draw_background::
+    call gc_set_tilemap_20x25
     ld hl, #0xC000                     ;; screen start, char line 0, 4-byte
                                        ;; aligned -- satisfies drawTilemap's
                                        ;; alignment requirement trivially
     ld de, #_g_combat_tilemap          ;; upper-left tile of the view = the
                                        ;; whole map's first tile (no scroll)
-    call cpct_etm_drawTilemap4x8_ag_asm
-    ret
+    jp cpct_etm_drawTilemap4x8_ag_asm
 
 game_combat_init::
     xor a

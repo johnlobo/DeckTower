@@ -144,6 +144,7 @@
 .globl _g_palette0
 .globl _g_combat_tilemap
 .globl _g_generic_tilemap
+.globl _g_band_tilemap
 
 ;; game/combat.s
 .globl pc_state
@@ -155,6 +156,8 @@
 .globl game_combat_init
 .globl game_combat_init_background
 .globl game_combat_draw_background
+.globl gc_set_tilemap_20x25
+.globl gc_set_tilemap_band
 .globl game_combat_render_hand
 .globl gc_draw_card
 .globl game_combat_draw_desc

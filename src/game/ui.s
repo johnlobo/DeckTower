@@ -592,16 +592,18 @@ gc_tb_draw_glyph:
 ;;   event, chest, reward) calls this instead of sys_render_clear_front_
 ;;   buffer at each of its own full-redraw points. Same 20x25 dimensions
 ;;   and same tileset as combat's own background (assets/maps/combat-
-;;   tileset.png), so no separate cpct_etm_setDrawTilemap4x8_ag_asm call is
-;;   needed here — game_combat_init_background already configured that
-;;   tileset + these exact dimensions once at boot (game/combat.s), before
-;;   any screen (map included) ever draws. Only the tilemap pointer passed
-;;   to the draw call differs from game_combat_draw_background's.
+;;   tileset.png) — reconfigures easytilemaps for that 20x25 view every
+;;   call (gc_set_tilemap_20x25, game/combat.s; cheap, and required since
+;;   another screen may have left a different view configured — e.g.
+;;   reward.s's band.tmx strip is 20x1, see gc_set_tilemap_band). Only the
+;;   tilemap pointer passed to the draw call differs from
+;;   game_combat_draw_background's.
 ;;   Input:
 ;;   Output:
 ;;   Modified: AF, BC, DE, HL
 ;;-----------------------------------------------------------------
 game_draw_generic_background::
+    call gc_set_tilemap_20x25
     ld hl, #0xC000                     ;; screen start, char line 0, 4-byte
                                        ;; aligned -- satisfies drawTilemap's
                                        ;; alignment requirement trivially
