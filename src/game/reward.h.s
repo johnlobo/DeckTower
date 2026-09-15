@@ -33,10 +33,10 @@
 REWARD_POOL_START = 3    ;; game/cards_data.s: ids 0-2 are the starter deck
 REWARD_POOL_SIZE  = 25
 
-REWARD_CARD_X0   = 4     ;; bytes — already clears the generic background's
+REWARD_CARD_X0   = 16     ;; bytes — already clears the generic background's
                           ;; 8px-wide (4-byte) left border column
                           ;; (assets/maps/generic.tmx)
-REWARD_CARD_SPACING = 18 ;; bytes between EACH of the 4 options (3 cards +
+REWARD_CARD_SPACING = 14 ;; bytes between EACH of the 4 options (3 cards +
                           ;; SKIP) — same spacing for all 4, per user
                           ;; direction. Was 20; tightened so the 4 options
                           ;; sit further from the right border: last slot
@@ -53,14 +53,14 @@ REWARD_CARD_SPACING = 18 ;; bytes between EACH of the 4 options (3 cards +
 ;; own TOPBAR_Y tuning. The +14 is uniform so every existing gap between
 ;; elements (title->gold, arrow->card row, skip icon->desc, ...) stays
 ;; exactly what it was.
-REWARD_TITLE_Y    = 22   ;; "REWARD" — was 8
+REWARD_TITLE_Y    = 30   ;; "REWARD" — was 8
 REWARD_TITLE_PEN  = 10   ;; sys/text.s swap-colour index — 10 = Sky Blue
                           ;; (NOT a PALETTE0 firmware pen, see market.h.s)
-REWARD_GOLD_Y     = 34   ;; "GOLD FOUND: n" — was 20
-REWARD_SUBTITLE_Y = 44   ;; "CHOOSE A CARD", centred — was 30
+REWARD_GOLD_Y     = 44   ;; "GOLD FOUND: n" — was 20
+REWARD_SUBTITLE_Y = 66   ;; "CHOOSE A CARD", centred — was 30
 
-REWARD_CARD_Y    = 84    ;; px — was 70
-REWARD_ARROW_Y   = 67    ;; px — just above the card row (REWARD_CARD_Y -
+REWARD_CARD_Y    = 96    ;; px — was 70
+REWARD_ARROW_Y   = 79    ;; px — just above the card row (REWARD_CARD_Y -
                           ;; S_ARROW_HEIGHT(17), same zero-gap convention
                           ;; as before) — was 53
 
@@ -69,11 +69,11 @@ REWARD_ARROW_Y   = 67    ;; px — just above the card row (REWARD_CARD_Y -
 ;; per user direction ("misma altura skip y el grafico"), so its icon
 ;; (market.png frame 0, the exit icon reused here) sits right below it in
 ;; roughly the same vertical band as the card art.
-REWARD_SKIP_IMG_Y = 94   ;; REWARD_CARD_Y+9px text+1px gap — was 80
-REWARD_SKIP_IMG_X = 60   ;; centred under the SKIP text: skip_text_x(64) -
+REWARD_SKIP_IMG_Y = 102   ;; REWARD_CARD_Y+9px text+1px gap — was 80
+REWARD_SKIP_IMG_X = 58   ;; centred under the SKIP text: skip_text_x(64) -
                           ;; (S_MARKET_WIDTH(16)-skip_text_width(8))/2
 
-REWARD_DESC_Y    = 139   ;; below both the card row and the SKIP icon —
+REWARD_DESC_Y    = 157   ;; below both the card row and the SKIP icon —
                           ;; its own erase call spans the full screen
                           ;; width, so it must clear below whichever of
                           ;; the two is taller — was 125
