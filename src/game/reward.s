@@ -383,16 +383,31 @@ game_reward_draw_selection::
     ld b, #REWARD_ARROW_Y
     ld c, #REWARD_CARD_X0
     ld d, #S_ARROW_HEIGHT
-    ld e, #(REWARD_CARD_SPACING*3+S_ARROW_WIDTH)  ;; spans X0 to past the
+    ld e, #(REWARD_SKIP_IMG_X+(S_MARKET_WIDTH-S_ARROW_WIDTH)/2+S_ARROW_WIDTH-REWARD_CARD_X0)
+                                     ;; spans X0 to past whichever arrow
+                                     ;; position sits furthest right — now
+                                     ;; the SKIP-centred one (60+7=67), not
+                                     ;; the old card-grid formula (63),
+                                     ;; since it moved right of the grid
+                                     ;; slot to centre on the wider icon
     call gc_erase_row               ;; SKIP option — gc_erase_row auto-
                                      ;; chunks, no 64-byte cap worry here
 
     ld a, (reward_sel)
+    cp #3
+    jr z, grds_skip_x                ;; SKIP: centre on the icon's own
+                                      ;; width, not the card-grid slot —
+                                      ;; per user direction (S_MARKET_
+                                      ;; WIDTH(16) is wider than a card)
     ld h, #REWARD_CARD_SPACING
     ld e, a
-    call sys_util_h_times_e         ;; l = sel * spacing — uniform for all
-    ld a, l                         ;; 4 options now, no special case
+    call sys_util_h_times_e         ;; l = sel * spacing — cards 0-2
+    ld a, l
     add a, #REWARD_CARD_X0
+    jr grds_x_done
+grds_skip_x:
+    ld a, #(REWARD_SKIP_IMG_X+(S_MARKET_WIDTH-S_ARROW_WIDTH)/2)  ;; 56+4=60
+grds_x_done:
     ld c, a
     ld b, #REWARD_ARROW_Y
     ld de, #0xC000
