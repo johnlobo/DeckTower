@@ -6,13 +6,14 @@
 .include "globals.inc"
 .include "game/map.h.s"
 .include "game/combat.h.s"
+.include "game/debug.h.s"
 
 ;; Version marker, drawn on screen every frame (see game_app_draw_version).
 ;; Bump on every significant change (see CLAUDE.md conventions in model01/DeckHero).
 
 .area _DATA
 
-_game_version_string: .asciz " DECKTOWER V.243"
+_game_version_string: .asciz " DECKTOWER V.244"
 
 ;; 0 = map screen, 1 = combat screen. Space on the map switches to combat
 ;; (TEMP: always the same placeholder fight — no map->combat wiring per node
@@ -63,6 +64,16 @@ game_app_init::
                                        ;; combat.s) — never runs again
 
    call game_map_init
+
+.if DEBUG_ENABLED
+   call game_debug_apply              ;; see game/debug.h.s. Overrides
+                                       ;; state and jumps straight into
+                                       ;; DEBUG_TARGET — runs LAST, after
+                                       ;; every normal boot step above.
+                                       ;; Compiles to nothing when disabled
+                                       ;; (the default) — not even this
+                                       ;; call is emitted.
+.endif
    ret
 
 ;;-----------------------------------------------------------------

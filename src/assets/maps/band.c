@@ -1,5 +1,5 @@
 //
-// File assets/maps/band.tmx converted to csv using cpct_tmx2csv [20260915 09:05:55 CEST]
+// File assets/maps/band.tmx converted to csv using cpct_tmx2csv [20260915 17:37:48 CEST]
 //   * Width:  20 columns (20 bytes, 8 bits per column)
 //   * Height: 1 rows
 //   * Bytes:  20 bytes (20 x 1)

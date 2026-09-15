@@ -2,6 +2,9 @@
 ;; Keep each symbol exactly once so duplicate declarations are easy to audit.
 ;; Pattern reused from model01/src/globals.inc — see /config/workspace/model01/CLAUDE.md.
 .include "config.h.s"
+.include "game/debug.h.s"        ;; DEBUG_ENABLED -- gates game_debug_apply/
+                                  ;; game_debug_force_enemy below, see their
+                                  ;; own comment
 
 ;; CPCtelera engine
 .globl cpct_disableFirmware_asm
@@ -156,6 +159,10 @@
 .globl game_combat_init
 .globl game_combat_init_background
 .globl game_combat_draw_background
+.if DEBUG_ENABLED
+.globl game_debug_apply
+.globl game_debug_force_enemy
+.endif
 .globl gc_set_tilemap_20x25
 .globl gc_set_tilemap_band
 .globl game_combat_render_hand

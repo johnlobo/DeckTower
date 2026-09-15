@@ -23,6 +23,7 @@
 .include "game/cards_data.h.s"   ;; CARD_UPGRADED_BIT/CARD_ID_MASK/CARD_OVERLAY_FRAME, for gc_draw_card
 .include "sys/messages.h.s"      ;; MSG_Y/MSG_H, for the victory/defeat hint line
 .include "game/ui.h.s"           ;; PLAYER_BANK / PLAYER_BANK_OFF / S_PLAYER_FRAME_BYTES
+.include "game/debug.h.s"        ;; DEBUG_ENABLED, for game_debug_force_enemy
 .include "globals.inc"
 
 ;;
@@ -3459,3 +3460,37 @@ game_combat_draw_piles::
     call sys_text_draw_string
     ret
 
+
+;;-----------------------------------------------------------------
+;; game_debug_force_enemy
+;;   Only exists when DEBUG_ENABLED=1 (game/debug.h.s) — zero bytes
+;;   otherwise. Overrides whatever game_combat_init's own random
+;;   selection just picked, forcing ec_state to a specific enemy (or
+;;   pair) for deterministic testing. Called from game/debug.s right
+;;   after game_combat_init.
+;;   Input: A = slot 0 enemy id, B = 1 to also force a slot 1 (pair
+;;          fight), C = slot 1 enemy id (only read if B=1)
+;;   Modified: AF, BC, DE, HL, IX
+;;-----------------------------------------------------------------
+.if DEBUG_ENABLED
+game_debug_force_enemy::
+    push bc
+    ld ix, #ec_state
+    ld c, #0
+    call gci_init_enemy_slot
+    pop bc
+    ld a, b
+    or a
+    jr z, gdfe_single
+    ld a, c                            ;; slot 1's id, stashed in C
+    ld ix, #(ec_state+sizeof_ec)
+    ld c, #1
+    call gci_init_enemy_slot
+    ld a, #2
+    ld (combat_enemy_count), a
+    ret
+gdfe_single:
+    ld a, #1
+    ld (combat_enemy_count), a
+    ret
+.endif
