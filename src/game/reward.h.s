@@ -33,10 +33,14 @@
 REWARD_POOL_START = 3    ;; game/cards_data.s: ids 0-2 are the starter deck
 REWARD_POOL_SIZE  = 25
 
-REWARD_CARD_X0   = 14     ;; bytes — was 16, -2 bytes (4px) per user
-                          ;; direction. Still clears the generic
-                          ;; background's 8px-wide (4-byte) left border
-                          ;; column (assets/maps/generic.tmx)
+REWARD_CARD_X0   = 11     ;; bytes — was 16, then 14 (-2 bytes), then 11
+                          ;; (-3 more) to centre the whole cards+SKIP group
+                          ;; horizontally (group span 57B in an 80B screen,
+                          ;; margin (80-57)/2=11, floored — see
+                          ;; REWARD_SKIP_IMG_X, the group's right edge).
+                          ;; No longer flush against the left border
+                          ;; column (assets/maps/generic.tmx) — centring
+                          ;; wins over that per user direction.
 REWARD_CARD_SPACING = 14 ;; bytes between EACH of the 4 options (3 cards +
                           ;; SKIP) — same spacing for all 4, per user
                           ;; direction. Was 20; tightened so the 4 options
@@ -57,7 +61,7 @@ REWARD_CARD_SPACING = 14 ;; bytes between EACH of the 4 options (3 cards +
 REWARD_TITLE_Y    = 30   ;; "REWARD" — was 8
 REWARD_TITLE_PEN  = 10   ;; sys/text.s swap-colour index — 10 = Sky Blue
                           ;; (NOT a PALETTE0 firmware pen, see market.h.s)
-REWARD_GOLD_Y     = 44   ;; "GOLD FOUND: n" — was 20
+REWARD_GOLD_Y     = 46   ;; "GOLD FOUND: n" — was 20, then 44 (+2 more)
 REWARD_SUBTITLE_Y = 66   ;; "CHOOSE A CARD", centred — was 30
 
 REWARD_CARD_Y    = 96    ;; px — was 70
@@ -71,15 +75,17 @@ REWARD_ARROW_Y   = 79    ;; px — just above the card row (REWARD_CARD_Y -
 ;; (market.png frame 0, the exit icon reused here) sits right below it in
 ;; roughly the same vertical band as the card art.
 REWARD_SKIP_IMG_Y = 102   ;; REWARD_CARD_Y+9px text+1px gap — was 80
-REWARD_SKIP_IMG_X = 56   ;; was 58, -2 bytes (4px) per user direction —
-                          ;; same shift as REWARD_CARD_X0, so this still
-                          ;; equals REWARD_CARD_X0+REWARD_CARD_SPACING*3
-                          ;; (the SKIP slot's grid position, same as the
-                          ;; selection arrow uses). The SKIP text now
-                          ;; centres UNDER this fixed icon x instead (see
-                          ;; game_reward_draw_all) — was the other way
-                          ;; round before (icon centred under a fixed text
-                          ;; x), per user direction.
+REWARD_SKIP_IMG_X = 52   ;; was 58, then 56 (-2B), then -1B ("skip 2px
+                          ;; left" — its own gap from the card group, no
+                          ;; longer tied to REWARD_CARD_X0+SPACING*3), then
+                          ;; -3B more (centring the whole group, same
+                          ;; delta as REWARD_CARD_X0 — see its comment).
+                          ;; Group's right edge = this+S_MARKET_WIDTH(16)
+                          ;; = 68. The SKIP text centres UNDER this icon x
+                          ;; (see game_reward_draw_all), and the selection
+                          ;; arrow centres under it too when reward_sel==3
+                          ;; (game_reward_draw_selection) — both formulas
+                          ;; reference this constant, so they move with it.
 
 REWARD_DESC_Y    = 157   ;; below both the card row and the SKIP icon —
                           ;; its own erase call spans the full screen
