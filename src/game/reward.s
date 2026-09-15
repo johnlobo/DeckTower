@@ -42,6 +42,10 @@ reward_s_hint:  .asciz "SPACE: CONFIRM"
 reward_s_skip:  .asciz "SKIP"
 reward_s_skip_desc: .asciz "TAKE NO CARD THIS TIME"
 reward_buf: .ds 20
+grd_gold_icon_x: .db 0             ;; stashed x for the coin icon, computed
+                                    ;; from the "GOLD FOUND: n" string's own
+                                    ;; length so it sits right after the
+                                    ;; number, wherever that ends up
 reward_cost_digit: .db 0
 grd_cost_upgraded: .db 0           ;; non-zero if the card being drawn carries CARD_UPGRADED_BIT
 grd_card_id: .db 0
@@ -198,20 +202,6 @@ game_reward_draw_all:
     ld c, #REWARD_TITLE_PEN          ;; Sky Blue, per user direction
     call sys_text_draw_string
 
-    ;; coin icon (topbar_icons.png, same sprite as the topbar's own gold
-    ;; badge) before the "GOLD FOUND:" text, per user direction.
-    ld b, #REWARD_GOLD_Y
-    ld c, #6                        ;; was 2, +4 bytes (8px) per user
-                                     ;; direction — clears the generic
-                                     ;; background's left border column
-    ld de, #0xC000
-    call cpct_getScreenPtr_asm
-    ex de, hl
-    ld hl, #(_s_topbar_icons_0+TOPBAR_ICON_GOLD*S_TOPBAR_ICONS_WIDTH*S_TOPBAR_ICONS_HEIGHT)
-    ld c, #S_TOPBAR_ICONS_WIDTH
-    ld b, #S_TOPBAR_ICONS_HEIGHT
-    call cpct_drawSprite_asm
-
     ld hl, #reward_s_gold
     ld de, #reward_buf
     call sys_text_str_copy
@@ -219,14 +209,39 @@ game_reward_draw_all:
     call gc_word2asc
     xor a
     ld (de), a
+
+    ;; coin icon (topbar_icons.png, same sprite as the topbar's own gold
+    ;; badge) goes AFTER the number now, per user direction — figure out
+    ;; where the string ends (its length varies with the gold amount) and
+    ;; stash that x before the draw clobbers everything.
+    ld hl, #reward_buf
+    call sys_text_str_length        ;; a = char count
+    add a, a                        ;; * FONT_WIDTH(2) = byte width
+    add a, #6                       ;; + the text's own x start
+    ld (grd_gold_icon_x), a
+
     ld b, #REWARD_GOLD_Y
-    ld c, #(6+S_TOPBAR_ICONS_WIDTH+1)  ;; icon + 1-byte gap
+    ld c, #6                        ;; was 2, +4 bytes (8px) per user
+                                     ;; direction — clears the generic
+                                     ;; background's left border column
     ld de, #0xC000
     call cpct_getScreenPtr_asm
     ex de, hl
     ld hl, #reward_buf
     ld c, #2                        ;; orange, matches the combat energy line
     call sys_text_draw_string
+
+    ld b, #REWARD_GOLD_Y
+    ld a, (grd_gold_icon_x)
+    add a, #1                       ;; 1-byte gap after the number
+    ld c, a
+    ld de, #0xC000
+    call cpct_getScreenPtr_asm
+    ex de, hl
+    ld hl, #(_s_topbar_icons_0+TOPBAR_ICON_GOLD*S_TOPBAR_ICONS_WIDTH*S_TOPBAR_ICONS_HEIGHT)
+    ld c, #S_TOPBAR_ICONS_WIDTH
+    ld b, #S_TOPBAR_ICONS_HEIGHT
+    call cpct_drawSprite_asm
 
     ld hl, #reward_s_subtitle
     call sys_text_str_length
@@ -277,7 +292,13 @@ game_reward_draw_all:
     call cpct_drawSprite_asm
 
     ld b, #REWARD_CARD_Y
-    ld c, #(REWARD_CARD_X0+REWARD_CARD_SPACING*3)
+    ld c, #(REWARD_SKIP_IMG_X+4)    ;; centred under the icon: skip_img_x +
+                                     ;; (S_MARKET_WIDTH(16)-skip_text_width
+                                     ;; (4 chars * FONT_WIDTH(2) = 8))/2 = +4.
+                                     ;; Was the other way round (icon centred
+                                     ;; under a fixed text x) — per user
+                                     ;; direction, now the text centres
+                                     ;; under the fixed icon instead.
     ld de, #0xC000
     call cpct_getScreenPtr_asm
     ex de, hl
@@ -286,8 +307,8 @@ game_reward_draw_all:
     call sys_text_draw_string
 
     ld b, #REWARD_HINT_Y
-    ld c, #6                        ;; was 2, +4 bytes (8px) per user
-                                     ;; direction
+    ld c, #5                        ;; was 2, then 6 (+4 bytes); now -1
+                                     ;; byte (2px) per user direction
     ld de, #0xC000
     call cpct_getScreenPtr_asm
     ex de, hl
@@ -394,9 +415,17 @@ game_reward_draw_selection::
 ;;
 game_reward_draw_desc::
     ld b, #REWARD_DESC_Y
-    ld c, #0
+    ld c, #6                        ;; matches the text's own x start
+                                     ;; below (grdd_card / SKIP's desc)
     ld d, #9
-    ld e, #80
+    ld e, #58                       ;; longest description string is 29
+                                     ;; chars (PRECISE SLASH:...VUL,
+                                     ;; game/cards_data.s) * FONT_WIDTH(2) —
+                                     ;; was c=0 e=80 (whole screen row),
+                                     ;; per user direction: don't exceed
+                                     ;; the max content width, or it paints
+                                     ;; over the generic background's
+                                     ;; border columns
     call gc_erase_row               ;; erase the previous description first
                                      ;; (chunks into <=32-byte pieces —
                                      ;; cpct_drawSolidBox_asm's own width

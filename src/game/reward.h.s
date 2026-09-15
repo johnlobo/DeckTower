@@ -33,9 +33,10 @@
 REWARD_POOL_START = 3    ;; game/cards_data.s: ids 0-2 are the starter deck
 REWARD_POOL_SIZE  = 25
 
-REWARD_CARD_X0   = 16     ;; bytes — already clears the generic background's
-                          ;; 8px-wide (4-byte) left border column
-                          ;; (assets/maps/generic.tmx)
+REWARD_CARD_X0   = 14     ;; bytes — was 16, -2 bytes (4px) per user
+                          ;; direction. Still clears the generic
+                          ;; background's 8px-wide (4-byte) left border
+                          ;; column (assets/maps/generic.tmx)
 REWARD_CARD_SPACING = 14 ;; bytes between EACH of the 4 options (3 cards +
                           ;; SKIP) — same spacing for all 4, per user
                           ;; direction. Was 20; tightened so the 4 options
@@ -70,11 +71,18 @@ REWARD_ARROW_Y   = 79    ;; px — just above the card row (REWARD_CARD_Y -
 ;; (market.png frame 0, the exit icon reused here) sits right below it in
 ;; roughly the same vertical band as the card art.
 REWARD_SKIP_IMG_Y = 102   ;; REWARD_CARD_Y+9px text+1px gap — was 80
-REWARD_SKIP_IMG_X = 58   ;; centred under the SKIP text: skip_text_x(64) -
-                          ;; (S_MARKET_WIDTH(16)-skip_text_width(8))/2
+REWARD_SKIP_IMG_X = 56   ;; was 58, -2 bytes (4px) per user direction —
+                          ;; same shift as REWARD_CARD_X0, so this still
+                          ;; equals REWARD_CARD_X0+REWARD_CARD_SPACING*3
+                          ;; (the SKIP slot's grid position, same as the
+                          ;; selection arrow uses). The SKIP text now
+                          ;; centres UNDER this fixed icon x instead (see
+                          ;; game_reward_draw_all) — was the other way
+                          ;; round before (icon centred under a fixed text
+                          ;; x), per user direction.
 
 REWARD_DESC_Y    = 157   ;; below both the card row and the SKIP icon —
                           ;; its own erase call spans the full screen
                           ;; width, so it must clear below whichever of
                           ;; the two is taller — was 125
-REWARD_HINT_Y    = 180   ;; last line — NOT shifted, per user direction
+REWARD_HINT_Y    = 185   ;; last line — was 180, +5px per user direction
