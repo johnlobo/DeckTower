@@ -501,10 +501,17 @@ mkt_clear_msg:
     ld (mkt_msg_active), a
     ld b, #MARKET_MSG_Y
     ld c, #2                        ;; matches the message text's own x
+                                     ;; (and mkt_draw_desc's, MARKET_MSG_Y
+                                     ;; now equals MARKET_DESC_Y)
     ld d, #9
-    ld e, #32                       ;; longest message is "NOT ENOUGH
-                                     ;; GOLD" (16 chars) * FONT_WIDTH(2) —
-                                     ;; was c=0 e=80 (whole screen row)
+    ld e, #58                       ;; matches mkt_draw_desc's own erase
+                                     ;; width, not just the message's own
+                                     ;; text — the two rows now share the
+                                     ;; same Y, so this erase must cover
+                                     ;; whatever a longer card description
+                                     ;; may have left behind too, not just
+                                     ;; "NOT ENOUGH GOLD"'s own 16 chars.
+                                     ;; Was c=0 e=80 (whole screen row)
     jp gc_erase_row
 
 ;;-----------------------------------------------------------------
@@ -517,10 +524,17 @@ mkt_show_msg:
     ld (mkt_msg_active), a
     ld b, #MARKET_MSG_Y
     ld c, #2                        ;; matches the message text's own x
+                                     ;; (and mkt_draw_desc's, MARKET_MSG_Y
+                                     ;; now equals MARKET_DESC_Y)
     ld d, #9
-    ld e, #32                       ;; longest message is "NOT ENOUGH
-                                     ;; GOLD" (16 chars) * FONT_WIDTH(2) —
-                                     ;; was c=0 e=80 (whole screen row)
+    ld e, #58                       ;; matches mkt_draw_desc's own erase
+                                     ;; width, not just the message's own
+                                     ;; text — the two rows now share the
+                                     ;; same Y, so this erase must cover
+                                     ;; whatever a longer card description
+                                     ;; may have left behind too, not just
+                                     ;; "NOT ENOUGH GOLD"'s own 16 chars.
+                                     ;; Was c=0 e=80 (whole screen row)
     call gc_erase_row
     ld b, #MARKET_MSG_Y
     ld c, #2
@@ -552,11 +566,11 @@ mkt_draw_hint:
 mkt_draw_all:
     call game_draw_generic_background
     call game_draw_band_background     ;; per user direction, same as
-                                        ;; game/reward.s. NOTE: sits at
-                                        ;; BAND_Y=176..184, which overlaps
-                                        ;; MARKET_MSG_Y(178)/MARKET_PICK_
-                                        ;; DESC_Y(170) — flagged, not fixed
-                                        ;; here (out of the requested scope)
+                                        ;; game/reward.s (BAND_Y=176..184,
+                                        ;; game/combat.h.s) — MARKET_MSG_Y
+                                        ;; and MARKET_PICK_DESC_Y were
+                                        ;; retuned to clear it, see their
+                                        ;; own comments in market.h.s
     call game_combat_draw_topbar
 
     ld hl, #mkt_s_title
@@ -790,8 +804,7 @@ merp_ok:
     ld a, #MARKET_STATE_REMOVE_PICKER
     ld (mkt_state), a
     call game_draw_generic_background
-    call game_draw_band_background     ;; see mkt_draw_all's comment —
-                                        ;; overlaps MARKET_PICK_DESC_Y too
+    call game_draw_band_background     ;; see mkt_draw_all's comment
     call game_combat_draw_topbar
     jp mkt_draw_picker
 

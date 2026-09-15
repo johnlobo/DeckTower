@@ -108,7 +108,28 @@ MARKET_OPTION_IMG_Y  = 136   ;; just below the row-2 label, per user direction
 
 MARKET_DESC_Y   = 100      ;; selected card's "NAME: effect" (cards only) —
                              ;; blank whenever a row-2 item is selected
-MARKET_MSG_Y    = 178      ;; transient notice ("NOT ENOUGH GOLD", ...)
+MARKET_MSG_Y    = MARKET_DESC_Y  ;; transient notice ("NOT ENOUGH GOLD",
+                             ;; ...) — was 178, which sat right in the
+                             ;; generic background's band (BAND_Y=176..184,
+                             ;; game/ui.s's game_draw_band_background, now
+                             ;; drawn on this screen too) with zero slack
+                             ;; anywhere below it to move down into either
+                             ;; (OPTION_IMG_Y's icon ends at exactly 177,
+                             ;; HINT_Y starts at 188 — an 11px gap that a
+                             ;; 8px band + a 9px message can't both fit in
+                             ;; without overlapping something). Reusing
+                             ;; MARKET_DESC_Y instead is safe, not just
+                             ;; convenient: every mkt_show_msg call site
+                             ;; fires only when DESC is either showing the
+                             ;; exact card the message is about (row 1 —
+                             ;; SOLD/NOT ENOUGH GOLD) or blank (row 2 items
+                             ;; select nothing — mkt_draw_desc's own ret nc
+                             ;; — DECK TOO SMALL), and mkt_buy_card already
+                             ;; calls mkt_clear_msg then mkt_draw_desc right
+                             ;; after a successful purchase — the two were
+                             ;; already treated as one shared "info line"
+                             ;; conceptually, just drawn at a different y
+                             ;; by coincidence.
 MARKET_HINT_Y   = 188
 
 ;; MARKET_STATE_REMOVE_PICKER: same grid convention as rest.h.s's
@@ -126,5 +147,13 @@ MARKET_PICK_BOX_WPAD     = 2
 MARKET_PICK_BOX_HPAD     = 2
 MARKET_PICK_PAGE_LABEL_Y = 2
 MARKET_PICK_PAGE_LABEL_X = 56
-MARKET_PICK_DESC_Y       = 170
+MARKET_PICK_DESC_Y       = 160  ;; was 170 — the picker grid box ends at
+                                 ;; ~157 (MARKET_PICK_CARD_Y0-HPAD/2 +
+                                 ;; ROW_SPACING*(ROWS_MAX-1)+S_CARDS_HEIGHT
+                                 ;; +BOX_HPAD), and BAND_Y (game/combat.h.s,
+                                 ;; drawn on this screen now) starts at 176
+                                 ;; — 170 put the description text (9px
+                                 ;; tall) right into the band's top edge.
+                                 ;; 160 clears both: 3px below the grid,
+                                 ;; ends at 169, 7px above the band.
 MARKET_PICK_HINT_Y       = 191
