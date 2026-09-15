@@ -142,39 +142,8 @@ grs_check_ok:
     ld (_app_state), a
 
     call game_draw_generic_background
-    call grd_draw_band
+    call game_draw_band_background
     jp game_reward_draw_all
-
-;;-----------------------------------------------------------------
-;; grd_draw_band (internal)
-;;   Draws the decorative band (assets/maps/band.tmx — one 8px-tall row,
-;;   same shared tileset as the backgrounds) at x=0, y=176, per user
-;;   direction. Must run after game_draw_generic_background, which leaves
-;;   the 20x25 view configured — gc_set_tilemap_band reconfigures
-;;   easytilemaps for this 20x1 view first (game/combat.s).
-;;   Modified: AF, BC, DE, HL
-grd_draw_band:
-    call gc_set_tilemap_band
-    ld b, #176
-    ld c, #0
-    ld de, #0xC000
-    call cpct_getScreenPtr_asm      ;; hl = screen addr for (x=0,y=176) —
-                                     ;; drawTilemap4x8_ag_asm wants its
-                                     ;; dest in HL, NOT DE (unlike
-                                     ;; cpct_drawSprite_asm/sys_text_draw_
-                                     ;; string's DE convention used
-                                     ;; elsewhere in this file — the earlier
-                                     ;; "ex de,hl" here was copy-pasted from
-                                     ;; those and swapped the computed
-                                     ;; address into DE, which the very next
-                                     ;; line then overwrote with the tilemap
-                                     ;; pointer — HL was left holding the
-                                     ;; untouched 0xC000 input, so the band
-                                     ;; always drew at the top of the screen
-                                     ;; regardless of Y. Real bug, user-
-                                     ;; reported.
-    ld de, #_g_band_tilemap
-    jp cpct_etm_drawTilemap4x8_ag_asm
 
 ;;-----------------------------------------------------------------
 ;; game_reward_draw_all (internal)

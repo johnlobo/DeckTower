@@ -421,14 +421,18 @@ mkt_draw_row2:
 ;;   Modified: AF, BC, DE, HL
 mkt_draw_arrow:
     ld b, #MARKET_ARROW_ROW1_Y
-    ld c, #0
+    ld c, #MARKET_CARD_X0
     ld d, #S_ARROW_HEIGHT
-    ld e, #80
+    ld e, #(MARKET_CARD_SPACING*3+S_ARROW_WIDTH)  ;; span across the 4
+                                     ;; card slots' arrow positions —
+                                     ;; was c=0 e=80 (whole screen row)
     call gc_erase_row
     ld b, #MARKET_ARROW_ROW2_Y
-    ld c, #0
+    ld c, #MARKET_OPTION_ARROW_X0
     ld d, #S_ARROW_HEIGHT
-    ld e, #80
+    ld e, #(MARKET_OPTION_ARROW_X1+S_ARROW_WIDTH-MARKET_OPTION_ARROW_X0)
+                                     ;; span across REMOVE/LEAVE's two
+                                     ;; arrow columns
     call gc_erase_row
 
     ld a, (mkt_sel)
@@ -458,9 +462,13 @@ mda_have_y:
 ;;   Modified: AF, BC, DE, HL
 mkt_draw_desc:
     ld b, #MARKET_DESC_Y
-    ld c, #0
+    ld c, #2                        ;; matches gc_draw_card_desc's own x
+                                     ;; below
     ld d, #9
-    ld e, #80
+    ld e, #58                       ;; longest description string is 29
+                                     ;; chars (PRECISE SLASH:...VUL,
+                                     ;; game/cards_data.s) * FONT_WIDTH(2) —
+                                     ;; was c=0 e=80 (whole screen row)
     call gc_erase_row
 
     ld a, (mkt_sel)
@@ -492,9 +500,11 @@ mkt_clear_msg:
     xor a
     ld (mkt_msg_active), a
     ld b, #MARKET_MSG_Y
-    ld c, #0
+    ld c, #2                        ;; matches the message text's own x
     ld d, #9
-    ld e, #80
+    ld e, #32                       ;; longest message is "NOT ENOUGH
+                                     ;; GOLD" (16 chars) * FONT_WIDTH(2) —
+                                     ;; was c=0 e=80 (whole screen row)
     jp gc_erase_row
 
 ;;-----------------------------------------------------------------
@@ -506,9 +516,11 @@ mkt_show_msg:
     ld a, #1
     ld (mkt_msg_active), a
     ld b, #MARKET_MSG_Y
-    ld c, #0
+    ld c, #2                        ;; matches the message text's own x
     ld d, #9
-    ld e, #80
+    ld e, #32                       ;; longest message is "NOT ENOUGH
+                                     ;; GOLD" (16 chars) * FONT_WIDTH(2) —
+                                     ;; was c=0 e=80 (whole screen row)
     call gc_erase_row
     ld b, #MARKET_MSG_Y
     ld c, #2
@@ -539,6 +551,12 @@ mkt_draw_hint:
 ;;   Modified: AF, BC, DE, HL
 mkt_draw_all:
     call game_draw_generic_background
+    call game_draw_band_background     ;; per user direction, same as
+                                        ;; game/reward.s. NOTE: sits at
+                                        ;; BAND_Y=176..184, which overlaps
+                                        ;; MARKET_MSG_Y(178)/MARKET_PICK_
+                                        ;; DESC_Y(170) — flagged, not fixed
+                                        ;; here (out of the requested scope)
     call game_combat_draw_topbar
 
     ld hl, #mkt_s_title
@@ -772,6 +790,8 @@ merp_ok:
     ld a, #MARKET_STATE_REMOVE_PICKER
     ld (mkt_state), a
     call game_draw_generic_background
+    call game_draw_band_background     ;; see mkt_draw_all's comment —
+                                        ;; overlaps MARKET_PICK_DESC_Y too
     call game_combat_draw_topbar
     jp mkt_draw_picker
 
@@ -937,7 +957,9 @@ mdp_grid_done:
     ld b, #MARKET_PICK_PAGE_LABEL_Y
     ld c, #MARKET_PICK_PAGE_LABEL_X
     ld d, #9
-    ld e, #24
+    ld e, #20                       ;; "PAGE " (5) + up to 2-digit page +
+                                     ;; "/" (1) + up to 2-digit total = 10
+                                     ;; chars * FONT_WIDTH(2) — was 24
     call gc_erase_row
     ld a, (mkt_pick_total_pages)
     cp #1
@@ -1034,9 +1056,11 @@ mkt_pick_xor_box_at_tmp:
 ;;   Modified: AF, BC, DE, HL
 mkt_pick_draw_desc:
     ld b, #MARKET_PICK_DESC_Y
-    ld c, #0
+    ld c, #2                        ;; matches gc_draw_card_desc's own x
+                                     ;; below
     ld d, #9
-    ld e, #80
+    ld e, #58                       ;; same max-content figure as
+                                     ;; mkt_draw_desc — was c=0 e=80
     call gc_erase_row
 
     ld a, (mkt_pick_cursor)

@@ -281,6 +281,8 @@ COMBAT_MAP_WIDTH  = 20      ;; tiles (assets/maps/combat.tmx, generic.tmx)
 COMBAT_MAP_HEIGHT = 25      ;; tiles — 20x25x8px = 160x200px = full mode-0 screen
 BAND_MAP_WIDTH  = 20        ;; tiles (assets/maps/band.tmx) — full screen width
 BAND_MAP_HEIGHT = 1         ;; tiles — one 8px-tall row
+BAND_X = 0                  ;; px — game/ui.s's game_draw_band_background,
+BAND_Y = 176                ;; px   shared by every screen that draws it
 PLAYER_X = 12   ;; bytes (8px closer to centre than the original 8, per user direction)
 PLAYER_Y = 45   ;; px, below the HUD lines, above the card fan
 ENEMY_X  = 56   ;; bytes (8px closer to centre than the original 60) —

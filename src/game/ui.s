@@ -611,6 +611,29 @@ game_draw_generic_background::
     jp cpct_etm_drawTilemap4x8_ag_asm
 
 ;;-----------------------------------------------------------------
+;; game_draw_band_background
+;;   Draws the decorative band (assets/maps/band.tmx -- one 8px-tall row,
+;;   same shared tileset as the other backgrounds) at BAND_X,BAND_Y
+;;   (game/combat.h.s). Call after game_draw_generic_background, which
+;;   leaves the 20x25 view configured -- gc_set_tilemap_band (game/
+;;   combat.s) reconfigures easytilemaps for this 20x1 view first.
+;;   Input:
+;;   Output:
+;;   Modified: AF, BC, DE, HL
+;;-----------------------------------------------------------------
+game_draw_band_background::
+    call gc_set_tilemap_band
+    ld b, #BAND_Y
+    ld c, #BAND_X
+    ld de, #0xC000
+    call cpct_getScreenPtr_asm      ;; hl = screen addr -- drawTilemap4x8_
+                                     ;; ag_asm wants its dest in HL, NOT DE
+                                     ;; (unlike cpct_drawSprite_asm/sys_
+                                     ;; text_draw_string's DE convention)
+    ld de, #_g_band_tilemap
+    jp cpct_etm_drawTilemap4x8_ag_asm
+
+;;-----------------------------------------------------------------
 ;; _card_buf -- resident 336-byte staging buffer for one card frame,
 ;; copied out of extra RAM bank 0 by gc_draw_card before each blit.
 ;; Own area so build_config.mk can pin it with -Wl-b_CARD_BUF.

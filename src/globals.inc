@@ -188,6 +188,7 @@
 .globl gc_desc_upgraded
 .globl gc_erase_row
 .globl game_draw_generic_background
+.globl game_draw_band_background
 .globl gc_hit_anim_tick
 .globl gc_show_banner
 .globl gc_turn_s_player
