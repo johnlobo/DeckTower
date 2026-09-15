@@ -142,10 +142,14 @@ grs_check_ok:
 
 ;;-----------------------------------------------------------------
 ;; game_reward_draw_all (internal)
-;;   Full redraw: title, gold line, the 3 cards, the selection arrow, the
-;;   selected card's description, and the key hint.
+;;   Full redraw: topbar, title, gold line, the 3 cards, the selection
+;;   arrow, the selected card's description, and the key hint.
 ;;   Modified: AF, BC, DE, HL
 game_reward_draw_all:
+    call game_combat_draw_topbar      ;; was missing entirely — per user
+                                       ;; direction, every non-combat screen
+                                       ;; shows it too (see game/ui.s)
+
     ld hl, #reward_s_title
     call sys_text_str_length
     add a, a
@@ -170,7 +174,9 @@ game_reward_draw_all:
     xor a
     ld (de), a
     ld b, #REWARD_GOLD_Y
-    ld c, #2
+    ld c, #6                        ;; was 2, +4 bytes (8px) per user
+                                     ;; direction — clears the generic
+                                     ;; background's left border column
     ld de, #0xC000
     call cpct_getScreenPtr_asm
     ex de, hl
@@ -234,7 +240,8 @@ game_reward_draw_all:
     call cpct_drawSprite_asm
 
     ld b, #REWARD_HINT_Y
-    ld c, #2
+    ld c, #6                        ;; was 2, +4 bytes (8px) per user
+                                     ;; direction
     ld de, #0xC000
     call cpct_getScreenPtr_asm
     ex de, hl
@@ -354,7 +361,8 @@ game_reward_draw_desc::
     cp #3
     jr nz, grdd_card
     ld b, #REWARD_DESC_Y
-    ld c, #2
+    ld c, #6                        ;; was 2, +4 bytes (8px) per user
+                                     ;; direction
     ld de, #0xC000
     call cpct_getScreenPtr_asm
     ex de, hl
@@ -372,7 +380,8 @@ grdd_card:
     add hl, de
     ld a, (hl)                      ;; raw card id (may carry CARD_UPGRADED_BIT)
     ld b, #REWARD_DESC_Y
-    ld c, #2
+    ld c, #6                        ;; was 2, +4 bytes (8px) per user
+                                     ;; direction
     jp gc_draw_card_desc
 
 ;;-----------------------------------------------------------------

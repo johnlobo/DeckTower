@@ -33,39 +33,48 @@
 REWARD_POOL_START = 3    ;; game/cards_data.s: ids 0-2 are the starter deck
 REWARD_POOL_SIZE  = 25
 
-REWARD_CARD_X0   = 4     ;; bytes
-REWARD_CARD_SPACING = 20 ;; bytes between EACH of the 4 options (3 cards +
+REWARD_CARD_X0   = 4     ;; bytes — already clears the generic background's
+                          ;; 8px-wide (4-byte) left border column
+                          ;; (assets/maps/generic.tmx)
+REWARD_CARD_SPACING = 18 ;; bytes between EACH of the 4 options (3 cards +
                           ;; SKIP) — same spacing for all 4, per user
-                          ;; direction. Last slot (SKIP, index 3) sits at
-                          ;; 4+60=64, fits an 8px-wide label under 80.
+                          ;; direction. Was 20; tightened so the 4 options
+                          ;; sit further from the right border: last slot
+                          ;; (SKIP, index 3) now at 4+54=58, ends at 66,
+                          ;; comfortably inside the border at byte 76.
 
-;; Full-page layout, top to bottom, per user direction: "REWARD" title
-;; (sky blue, centred) at the very top, then "GOLD FOUND: n", then a
-;; centred "CHOOSE A CARD" subtitle, then the card row (lowered to make
-;; room for the two new header lines above it).
-REWARD_TITLE_Y    = 8    ;; "REWARD"
+;; Full-page layout, top to bottom, per user direction: topbar, "REWARD"
+;; title (sky blue, centred), then "GOLD FOUND: n", then a centred "CHOOSE
+;; A CARD" subtitle, then the card row. Every Y below is +14px over what it
+;; used to be (REWARD_HINT_Y — the last line — excepted, per user
+;; direction) so the whole page clears the topbar AND the generic
+;; background's own 8px top border row (assets/maps/generic.tmx via
+;; game_draw_generic_background, game/ui.s) — same reasoning as combat's
+;; own TOPBAR_Y tuning. The +14 is uniform so every existing gap between
+;; elements (title->gold, arrow->card row, skip icon->desc, ...) stays
+;; exactly what it was.
+REWARD_TITLE_Y    = 22   ;; "REWARD" — was 8
 REWARD_TITLE_PEN  = 10   ;; sys/text.s swap-colour index — 10 = Sky Blue
                           ;; (NOT a PALETTE0 firmware pen, see market.h.s)
-REWARD_GOLD_Y     = 20   ;; "GOLD FOUND: n"
-REWARD_SUBTITLE_Y = 30   ;; "CHOOSE A CARD", centred
+REWARD_GOLD_Y     = 34   ;; "GOLD FOUND: n" — was 20
+REWARD_SUBTITLE_Y = 44   ;; "CHOOSE A CARD", centred — was 30
 
-REWARD_CARD_Y    = 70    ;; px — lowered from 60 to fit the two header
-                          ;; lines above it
-REWARD_ARROW_Y   = 53    ;; px — just above the card row (REWARD_CARD_Y -
+REWARD_CARD_Y    = 84    ;; px — was 70
+REWARD_ARROW_Y   = 67    ;; px — just above the card row (REWARD_CARD_Y -
                           ;; S_ARROW_HEIGHT(17), same zero-gap convention
-                          ;; as before)
+                          ;; as before) — was 53
 
 ;; SKIP's text is now top-aligned at REWARD_CARD_Y — same height as the 3
 ;; real cards' art — instead of vertically centred against the card row,
 ;; per user direction ("misma altura skip y el grafico"), so its icon
 ;; (market.png frame 0, the exit icon reused here) sits right below it in
 ;; roughly the same vertical band as the card art.
-REWARD_SKIP_IMG_Y = 80   ;; REWARD_CARD_Y+9px text+1px gap
+REWARD_SKIP_IMG_Y = 94   ;; REWARD_CARD_Y+9px text+1px gap — was 80
 REWARD_SKIP_IMG_X = 60   ;; centred under the SKIP text: skip_text_x(64) -
                           ;; (S_MARKET_WIDTH(16)-skip_text_width(8))/2
 
-REWARD_DESC_Y    = 125   ;; below both the card row (70+42=112) and the
-                          ;; SKIP icon (80+41=121) — its own erase call
-                          ;; spans the full screen width, so it must clear
-                          ;; below whichever of the two is taller
-REWARD_HINT_Y    = 180
+REWARD_DESC_Y    = 139   ;; below both the card row and the SKIP icon —
+                          ;; its own erase call spans the full screen
+                          ;; width, so it must clear below whichever of
+                          ;; the two is taller — was 125
+REWARD_HINT_Y    = 180   ;; last line — NOT shifted, per user direction
