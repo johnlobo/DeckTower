@@ -974,6 +974,13 @@ game_rest_update::
 ;;   Left/Right toggles rest_sel between HEAL(0)/UPGRADE(1), Space
 ;;   confirms. Debounced (rest_input_locked), same pattern as reward.s.
 rest_update_choice:
+    ld hl, #Key_I
+    call cpct_isKeyPressed_asm
+    or a
+    jr z, ruc_no_inventory
+    call game_inventory_open
+    ret
+ruc_no_inventory:
     ld a, (rest_input_locked)
     or a
     jr z, ruc_dispatch

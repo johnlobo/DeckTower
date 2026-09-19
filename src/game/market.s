@@ -666,6 +666,13 @@ game_market_update::
 ;;   wrap), Space activates the current one. Debounced (mkt_input_locked),
 ;;   same pattern as rest.s/event.s.
 mkt_update_browse:
+    ld hl, #Key_I
+    call cpct_isKeyPressed_asm
+    or a
+    jr z, mub_no_inventory
+    call game_inventory_open
+    ret
+mub_no_inventory:
     ld a, (mkt_input_locked)
     or a
     jr z, mub_dispatch

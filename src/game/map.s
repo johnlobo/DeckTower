@@ -1025,6 +1025,13 @@ game_map_key_actions:
 ;;  Modified: AF, BC, DE, HL, IX, IY
 ;;
 game_map_update::
+    ld hl, #Key_I
+    call cpct_isKeyPressed_asm
+    or a
+    jr z, gmu_no_inventory
+    call game_inventory_open
+    ret
+gmu_no_inventory:
     ld a, (game_map_input_locked)
     or a
     jr z, gmu_check

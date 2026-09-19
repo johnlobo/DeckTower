@@ -8,13 +8,14 @@
 .include "game/combat.h.s"
 .include "game/menu.h.s"
 .include "game/debug.h.s"
+.include "game/inventory.h.s"
 
 ;; Version marker, drawn on screen every frame (see game_app_draw_version).
 ;; Bump on every significant change (see CLAUDE.md conventions in model01/DeckHero).
 
 .area _DATA
 
-_game_version_string: .asciz " DECKTOWER V.260"
+_game_version_string: .asciz " DECKTOWER V.261"
 
 ;; 0=map, 1=combat, 2=reward, 4=rest, 5=event, 6=chest, 7=market,
 ;; APP_STATE_MENU(8)=main menu (game/menu.h.s). Debounced separately from
@@ -93,6 +94,12 @@ game_app_init::
 ;;  Modified: AF, BC, DE, HL, IX, IY
 ;;
 game_app_update::
+   ld a, (inventory_state)
+   cp #INVENTORY_STATE_OPEN
+   jr nz, gau_normal_dispatch
+   call game_inventory_update
+   jp gau_common
+gau_normal_dispatch:
    ld a, (_app_state)
    or a
    jr z, gau_map

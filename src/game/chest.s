@@ -200,6 +200,13 @@ cdr_hint:
 ;;  Modified: AF, BC, DE, HL
 ;;
 game_chest_update::
+    ld hl, #Key_I
+    call cpct_isKeyPressed_asm
+    or a
+    jr z, gcu_no_inventory
+    call game_inventory_open
+    ret
+gcu_no_inventory:
     call cpct_isAnyKeyPressed_asm
     ret z
     ld a, #1

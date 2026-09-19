@@ -297,6 +297,11 @@
 .globl game_market_start
 .globl game_market_update
 
+;; game/inventory.s
+.globl inventory_state
+.globl game_inventory_open
+.globl game_inventory_update
+
 ;; game/app.s
 .globl game_app_init
 .globl game_app_update

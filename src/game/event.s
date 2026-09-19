@@ -376,6 +376,13 @@ game_event_update::
 ;;   and applies the event's effect. Debounced (event_input_locked), same
 ;;   pattern as rest.s.
 event_update_choice:
+    ld hl, #Key_I
+    call cpct_isKeyPressed_asm
+    or a
+    jr z, euc_no_inventory
+    call game_inventory_open
+    ret
+euc_no_inventory:
     ld a, (event_input_locked)
     or a
     jr z, euc_dispatch
