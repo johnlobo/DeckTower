@@ -1,11 +1,12 @@
 ;; DeckTower application adapter consumed by the generic bootstrap in main.s.
-;; No menu/combat yet — boots straight into the map screen (see TECH.md).
+;; Boots into the main menu (game/menu.s) — see TECH.md.
 .module game_app
 
 .include "cpctelera.h.s"
 .include "globals.inc"
 .include "game/map.h.s"
 .include "game/combat.h.s"
+.include "game/menu.h.s"
 .include "game/debug.h.s"
 
 ;; Version marker, drawn on screen every frame (see game_app_draw_version).
@@ -13,14 +14,16 @@
 
 .area _DATA
 
-_game_version_string: .asciz " DECKTOWER V.244"
+_game_version_string: .asciz " DECKTOWER V.255"
 
-;; 0 = map screen, 1 = combat screen. Space on the map switches to combat
-;; (TEMP: always the same placeholder fight — no map->combat wiring per node
-;; yet, see CLAUDE.md's "what's not built"). Debounced separately from both
-;; screens' own key handling since it's app.s that owns the transition.
+;; 0=map, 1=combat, 2=reward, 4=rest, 5=event, 6=chest, 7=market,
+;; APP_STATE_MENU(8)=main menu (game/menu.h.s). Debounced separately from
+;; every screen's own key handling since it's app.s that owns the
+;; transition.
 _app_state::       .db 0   ;; public — game/combat.s's abandon-combat Esc
-                            ;; handler switches this back to the map itself
+                            ;; handler (and a real defeat) both route
+                            ;; through gau_defeat back to the main menu now,
+                            ;; not straight to the map — see gau_defeat
 _app_space_locked:: .db 0
 
 gab_s_loaded: .asciz "GAME LOADED"
@@ -46,6 +49,8 @@ game_app_init::
    ld hl, #_s_font_0
    call sys_text_init
 
+   call sys_sound_init
+
    call gau_boot_prompt               ;; "GAME LOADED / PRESS ANY KEY" —
                                        ;; seeds the RNG off real human
                                        ;; reaction time (see its own comment)
@@ -53,26 +58,29 @@ game_app_init::
                                        ;; sys_util_get_random_number (map
                                        ;; gen, run/deck setup)
 
-   call game_run_init_new            ;; fresh run: 0 gold, starter deck
-                                      ;; (game/run.s) — must run BEFORE
-                                      ;; game_combat_init, which copies
-                                      ;; run_deck into combat_deck
-   call game_combat_init
    call game_combat_init_background   ;; one-time: copy the shared node-
                                        ;; screen tileset out of its bank
                                        ;; (see its own comment, game/
-                                       ;; combat.s) — never runs again
+                                       ;; combat.s) — never runs again. Must
+                                       ;; run before game_menu_start: its
+                                       ;; MAZO/AYUDA sub-screens use the
+                                       ;; generic background too.
 
-   call game_map_init
+   call game_menu_start               ;; boots into the main menu now,
+                                       ;; instead of straight into a fresh
+                                       ;; run — JUGAR (game/menu.s) is the
+                                       ;; only place game_run_init_new/
+                                       ;; game_combat_init/game_map_init run
 
 .if DEBUG_ENABLED
    call game_debug_apply              ;; see game/debug.h.s. Overrides
                                        ;; state and jumps straight into
-                                       ;; DEBUG_TARGET — runs LAST, after
-                                       ;; every normal boot step above.
-                                       ;; Compiles to nothing when disabled
-                                       ;; (the default) — not even this
-                                       ;; call is emitted.
+                                       ;; DEBUG_TARGET, past the menu —
+                                       ;; runs LAST, after every normal
+                                       ;; boot step above. Compiles to
+                                       ;; nothing when disabled (the
+                                       ;; default) — not even this call is
+                                       ;; emitted.
 .endif
    ret
 
@@ -98,7 +106,13 @@ game_app_update::
    jr z, gau_chest
    cp #7
    jr z, gau_market
+   cp #APP_STATE_MENU
+   jr z, gau_menu
    jp gau_combat
+
+gau_menu:
+   call game_menu_update
+   jp gau_common
 
 gau_reward:
    call game_reward_update
@@ -241,16 +255,12 @@ gau_combat_over:
                                      ;; happens once the reward is resolved
                                      ;; (game_reward_update), not here
 gau_defeat:
-   call game_run_init_new            ;; run over: fresh gold+deck too, not
-                                      ;; just a fresh map
-   xor a
-   ld (_app_state), a
-   call game_map_init                ;; run over on defeat: fresh map + cursor,
-                                      ;; not just back to wherever you were
-                                      ;; (user-reported bug — old code always
-                                      ;; kept the current map on any return).
-                                      ;; game_map_init ends in game_map_render_all,
-                                      ;; which already clears+redraws the screen
+   call game_menu_start              ;; run over (Esc->Y abandon, or a real
+                                      ;; defeat) — back to the main menu now,
+                                      ;; not straight to a fresh map. JUGAR
+                                      ;; is what actually starts the next
+                                      ;; run (game/menu.s's mnu_start_game);
+                                      ;; nothing needs resetting here.
    jp gau_common
 gau_common:
    call cpct_waitVSYNC_asm

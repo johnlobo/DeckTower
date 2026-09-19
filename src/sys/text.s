@@ -245,10 +245,22 @@ draw_string_2:
     jr z, _next_char
     cp #33                          ;; exclamation sign
     jr z, _exclamation
+    cp #45                          ;; '-' — same collision as ':' below
+    jr z, _hyphen                   ;; (falls into the digit-index formula
+                                     ;; otherwise), own dedicated glyph at
+                                     ;; the end of the strip (index 49)
+    cp #47                          ;; '/' — same collision as ':' below
+    jr z, _slash                    ;; (falls into the digit-index formula
+                                     ;; otherwise), own dedicated glyph at
+                                     ;; the end of the strip (index 48)
     cp #58                          ;; colon — the ?@A-Z/digit index formulas
     jr z, _colon                    ;; below collide at ':', so it gets its
                                      ;; own dedicated glyph appended at the
                                      ;; end of the strip (index 47) instead
+    cp #62                          ;; '>' — same collision as ':' above,
+    jr z, _gt                       ;; but on the ?@A-Z side (falls into
+                                     ;; _rest_of_chars otherwise), own
+                                     ;; dedicated glyph at index 50
     cp #58                          ;; digits
     jr c, _numbers
 _rest_of_chars:
@@ -256,6 +268,15 @@ _rest_of_chars:
     jr _draw_char
 _colon:
     ld a, #47
+    jr _draw_char
+_slash:
+    ld a, #48
+    jr _draw_char
+_hyphen:
+    ld a, #49
+    jr _draw_char
+_gt:
+    ld a, #50
     jr _draw_char
 _exclamation:
     ld a, #0

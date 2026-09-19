@@ -60,30 +60,47 @@ REST_STATE_NOTICE  = 4
 REST_HEAL_NUM   = 3     ;; heal = max_life * REST_HEAL_NUM / REST_HEAL_DEN
 REST_HEAL_DEN   = 10    ;; (StS-style 30%, rounded down)
 
-REST_TITLE_Y    = 16    ;; lowered + centred + sky blue, per user direction
+REST_TITLE_Y    = 28    ;; lowered + centred + sky blue, per user direction
+                          ;; (was 16, +12 more per user direction)
 REST_LIFE_Y     = 120   ;; "LIFE: n/max", moved below the option icons (was
                           ;; near the top) — sits under the HEAL icon column,
                           ;; per user direction (topbar itself only shows
-                          ;; gold/level/step/deck)
+                          ;; gold/level/step/deck). NOTE: REST_OPTION_IMG_Y's
+                          ;; icons now end at 95+27=122, 2px into this row —
+                          ;; not moved here since only the icons were asked
+                          ;; to shift; flagged, not resolved.
 REST_ARROW_Y    = 51    ;; lowered along with the options block below
 REST_OPTION_Y   = 70    ;; both options on the SAME row (reward-style)
-REST_HINT_Y     = 180
+REST_HINT_Y     = 184   ;; was 180, +4 more per user direction — lands flush
+                          ;; under the band (BAND_Y=176, 8px tall, now drawn
+                          ;; on this screen too)
+REST_HINT_X     = 6     ;; was a hardcoded 2 at both call sites, +4 per user
+                          ;; direction; made symbolic
 
 ;; Per user direction: each option's column (arrow/label/icon, rest.png) is
 ;; centred as a unit, and the pair of columns is centred as a group on the
 ;; 80-byte-wide screen — replaces the old arrow==label shared-left-edge
 ;; layout, which stopped looking right once a wider icon was added below.
-S_REST_WIDTH  = 19   ;; bytes (38px, mode 0)
-S_REST_HEIGHT = 31   ;; px
+S_REST_WIDTH  = 17   ;; bytes (34px, mode 0) -- was 19 (38px); user
+                      ;; redrew assets/sprites/rest.png narrower/shorter
+                      ;; (sheet 76x31 -> 68x27, still 2 frames side by
+                      ;; side, see cfg/image_conversion.mk)
+S_REST_HEIGHT = 27   ;; px -- was 31
 REST_OPTION_COL_W   = 24   ;; bytes — fits "UPGRADE CARD" (12 chars * 2B) and
-                             ;; S_REST_WIDTH(19), whichever content needs it
+                             ;; S_REST_WIDTH, whichever content needs it
 REST_OPTION_COL_GAP = 8
 REST_OPTION_COL0_X  = 12   ;; (80-(2*REST_OPTION_COL_W+REST_OPTION_COL_GAP))/2
 REST_OPTION_COL1_X  = 44   ;; REST_OPTION_COL0_X+REST_OPTION_COL_W+REST_OPTION_COL_GAP
-REST_OPTION_IMG_Y   = 85   ;; just below the option label, lowered along with
+REST_OPTION_IMG_Y   = 108  ;; just below the option label, lowered along with
                              ;; the rest of the options block, per user direction
-REST_OPTION_IMG_X0  = 14   ;; REST_OPTION_COL0_X+(REST_OPTION_COL_W-S_REST_WIDTH)/2
-REST_OPTION_IMG_X1  = 46   ;; REST_OPTION_COL1_X+(REST_OPTION_COL_W-S_REST_WIDTH)/2
+                             ;; (was 85, +10, +8, +5 more per user direction).
+                             ;; Icons now span 108-135, fully covering
+                             ;; REST_LIFE_Y's text row (120-129) -- flagged,
+                             ;; not resolved: only the icons were asked to
+                             ;; move, life text stays put and will now sit
+                             ;; ON TOP of / get erased by the icon redraw.
+REST_OPTION_IMG_X0  = 15   ;; REST_OPTION_COL0_X+(REST_OPTION_COL_W-S_REST_WIDTH)/2 -- was 14
+REST_OPTION_IMG_X1  = 47   ;; REST_OPTION_COL1_X+(REST_OPTION_COL_W-S_REST_WIDTH)/2 -- was 46
 REST_OPTION_ARROW_X0 = 20  ;; REST_OPTION_COL0_X+(REST_OPTION_COL_W-S_ARROW_WIDTH(7))/2
 REST_OPTION_ARROW_X1 = 52  ;; REST_OPTION_COL1_X+(REST_OPTION_COL_W-S_ARROW_WIDTH(7))/2
 REST_ARROW_ERASE_X  = REST_OPTION_ARROW_X0
@@ -133,4 +150,10 @@ REST_PICK_DESC_Y       = 170
 REST_PICK_HINT_Y       = 191  ;; tighter than REST_HINT_Y -- this screen's
                                 ;; grid needs the extra rows of space
 
-REST_RESULT_Y     = 90
+REST_RESULT_Y     = 82    ;; was 90, -4, -2 more per user direction ("sube
+                            ;; 4px" then "sube 2px" la primera cadena)
+;; Arrow between the message line (ends ~REST_RESULT_Y+FONT_HEIGHT(9)=93)
+;; and the life line (REST_LIFE_Y=120) -- vertically centred in that 27px
+;; gap, horizontally centred on the 80-byte screen, per user direction.
+REST_RESULT_ARROW_Y = 98   ;; 93+((120-93-S_ARROW_HEIGHT(17))/2)
+REST_RESULT_ARROW_X = 36   ;; (80-S_ARROW_WIDTH(7))/2

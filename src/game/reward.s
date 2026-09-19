@@ -261,9 +261,12 @@ game_reward_draw_all:
     call cpct_drawSprite_asm
 
     ld b, #REWARD_CARD_Y
-    ld c, #(REWARD_SKIP_IMG_X+4)    ;; centred under the icon: skip_img_x +
-                                     ;; (S_MARKET_WIDTH(16)-skip_text_width
-                                     ;; (4 chars * FONT_WIDTH(2) = 8))/2 = +4.
+    ld c, #(REWARD_SKIP_IMG_X+(S_MARKET_WIDTH-8)/2)  ;; centred under the
+                                     ;; icon: skip_img_x + (S_MARKET_WIDTH -
+                                     ;; skip_text_width(4 chars * FONT_
+                                     ;; WIDTH(2) = 8))/2 -- symbolic now
+                                     ;; (was a baked-in "+4", stale the
+                                     ;; moment market.png's width changed).
                                      ;; Was the other way round (icon centred
                                      ;; under a fixed text x) — per user
                                      ;; direction, now the text centres

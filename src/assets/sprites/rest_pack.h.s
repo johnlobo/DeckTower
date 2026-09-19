@@ -1,9 +1,9 @@
 ;; File 'src/assets/sprites/rest_pack.h.s' generated using cpct_pack
 ;; Compresor used:   zx7b
 ;; Files compressed: [ 'src/assets/sprites/rest.bin' ]
-;; Uncompressed:     1178 bytes
-;; Compressed:       438 bytes
-;; Space saved:      740 bytes
+;; Uncompressed:     918 bytes
+;; Compressed:       360 bytes
+;; Space saved:      558 bytes
 ;;
 
 ;; Declaration of the compressed array and
@@ -12,7 +12,7 @@
 .globl _rest_pack_end
 
 ;; Compressed and uncompressed sizes
-_rest_pack_size_z == 438
-_rest_pack_size   == 1178
+_rest_pack_size_z == 360
+_rest_pack_size   == 918
 
 

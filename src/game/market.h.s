@@ -63,42 +63,59 @@ MARKET_ITEM_REMOVE = 4    ;; mkt_sel index for the REMOVE CARD row-2 slot
 MARKET_ITEM_LEAVE  = 5    ;; mkt_sel index for the LEAVE row-2 slot
 MARKET_ITEM_COUNT  = 6
 
-MARKET_TITLE_Y   = 14      ;; right below the topbar (y=2..11)
+MARKET_TITLE_Y   = 25      ;; was 14, 22 (+8px), 26 (+4px), now -1px per
+                             ;; user direction (right below the topbar,
+                             ;; y=2..11, still clears it)
 MARKET_TITLE_PEN = 10      ;; sys/text.s swap-colour index — 10 = Sky Blue
                              ;; (NOT a PALETTE0 firmware pen, see event.h.s)
 
-MARKET_CARD_Y       = 40
-MARKET_CARD_X0      = 4
-MARKET_CARD_SPACING = 18   ;; 4 cards: last at 4+3*18=58, +S_CARDS_WIDTH(8)=66<=80
-MARKET_PRICE_Y       = 90  ;; below the card art (40+S_CARDS_HEIGHT(42)=82) —
-                             ;; a plain +3px gap (84) sat right against the
-                             ;; card's own bottom edge and read as missing
-                             ;; entirely (user-reported); +9px clears it
-MARKET_SOLD_Y         = 90 ;; same line, used instead of the price once bought
+;; NOTE: title (26, ends 35) and the arrow row (32, see MARKET_ARROW_
+;; ROW1_Y below) still OVERLAP by 3px — they used to be exactly zero-gap-
+;; chained (title ended right where the arrow started); this round's
+;; +4px applied equally to both, so the pre-existing 3px overlap carries
+;; over unchanged. Flagged, not resolved here — re-check visually and say
+;; which one should give way if it actually looks wrong.
+MARKET_CARD_Y       = 49   ;; was 40, then 45 (+5px), now +4 more per user
+                             ;; direction
+MARKET_CARD_X0      = 9    ;; centres the 4-card+price group horizontally:
+                             ;; group spans X0..X0+3*SPACING+S_CARDS_WIDTH
+                             ;; = 62 bytes wide, margin (80-62)/2=9
+MARKET_CARD_SPACING = 18   ;; 4 cards: last at 9+3*18=63, +S_CARDS_WIDTH(8)=71<=80
+MARKET_PRICE_Y       = 94  ;; below the card art (49+S_CARDS_HEIGHT(42)=91) —
+                             ;; was 85, then 90 (+5px), now +4 more per user
+                             ;; direction (moves with the card group)
+MARKET_SOLD_Y         = 94 ;; same line, used instead of the price once bought
 MARKET_PRICE_PEN          = 8  ;; Bright Yellow (affordable)
 MARKET_PRICE_PEN_LOCKED   = 4  ;; Bright Red (unaffordable)
 
-MARKET_ARROW_ROW1_Y = 23   ;; MARKET_CARD_Y - S_ARROW_HEIGHT(17), sits right
-                             ;; below MARKET_TITLE_Y's text (14+9=23) with
-                             ;; no overlap either side
+MARKET_ARROW_ROW1_Y = 32   ;; MARKET_CARD_Y - S_ARROW_HEIGHT(17) = 49-17.
+                             ;; Moves with MARKET_CARD_Y so the arrow keeps
+                             ;; sitting right above the cards. No longer
+                             ;; zero-gap below the title — see MARKET_
+                             ;; TITLE_Y's own note above.
 
 ;; Row 2 (REMOVE CARD / LEAVE): per user direction, each option's column
 ;; (arrow/label/icon, market.png) is centred as a unit and the pair of
 ;; columns is distributed across the full 80-byte screen width — same
 ;; fixed two-column convention as rest.h.s's REST_OPTION_* (identical
 ;; numbers, since it's the same 80-byte-wide screen split the same way).
-S_MARKET_WIDTH  = 16   ;; bytes (32px, mode 0)
-S_MARKET_HEIGHT = 41   ;; px
+S_MARKET_WIDTH  = 13   ;; bytes (26px, mode 0) -- was 16 (32px); user
+                        ;; redrew assets/sprites/market.png narrower/
+                        ;; shorter so the two row-2 icons fit better
+                        ;; (sheet 64x41 -> 52x33, still 2 frames side by
+                        ;; side, see cfg/image_conversion.mk)
+S_MARKET_HEIGHT = 33   ;; px -- was 41
 MARKET_OPTION_COL_W    = 24
 MARKET_OPTION_COL_GAP  = 8
 MARKET_OPTION_COL0_X   = 12   ;; (80-(2*MARKET_OPTION_COL_W+MARKET_OPTION_COL_GAP))/2
 MARKET_OPTION_COL1_X   = 44   ;; MARKET_OPTION_COL0_X+MARKET_OPTION_COL_W+MARKET_OPTION_COL_GAP
-MARKET_OPTION_IMG_X0   = 16   ;; MARKET_OPTION_COL0_X+(MARKET_OPTION_COL_W-S_MARKET_WIDTH)/2
-MARKET_OPTION_IMG_X1   = 48   ;; MARKET_OPTION_COL1_X+(MARKET_OPTION_COL_W-S_MARKET_WIDTH)/2
+MARKET_OPTION_IMG_X0   = 17   ;; MARKET_OPTION_COL0_X+(MARKET_OPTION_COL_W-S_MARKET_WIDTH)/2 -- was 16
+MARKET_OPTION_IMG_X1   = 49   ;; MARKET_OPTION_COL1_X+(MARKET_OPTION_COL_W-S_MARKET_WIDTH)/2 -- was 48
 MARKET_OPTION_ARROW_X0 = 20   ;; MARKET_OPTION_COL0_X+(MARKET_OPTION_COL_W-S_ARROW_WIDTH(7))/2
 MARKET_OPTION_ARROW_X1 = 52   ;; MARKET_OPTION_COL1_X+(MARKET_OPTION_COL_W-S_ARROW_WIDTH(7))/2
 
-;; Vertical stack squeezed to fit market.png's 41px-tall icon below row 2
+;; Vertical stack squeezed to fit market.png's icon (now 33px tall, was
+;; 41) below row 2
 ;; within the 200px screen — DESC_Y moved up right after the price row
 ;; (it's blank whenever row 2 is selected anyway) so it no longer sits
 ;; in the icon's vertical band; MSG_Y/HINT_Y pushed below the icon.
@@ -106,8 +123,11 @@ MARKET_ARROW_ROW2_Y  = 109
 MARKET_ROW2_Y        = 126   ;; both options on the SAME row (reward-style)
 MARKET_OPTION_IMG_Y  = 136   ;; just below the row-2 label, per user direction
 
-MARKET_DESC_Y   = 100      ;; selected card's "NAME: effect" (cards only) —
-                             ;; blank whenever a row-2 item is selected
+MARKET_DESC_Y   = 104      ;; selected card's "NAME: effect" (cards only) —
+                             ;; blank whenever a row-2 item is selected.
+                             ;; Was 100, then 103 (+3px); now +1px more per
+                             ;; user direction (1px clear of MARKET_PRICE_Y,
+                             ;; which ends at 103).
 MARKET_MSG_Y    = MARKET_DESC_Y  ;; transient notice ("NOT ENOUGH GOLD",
                              ;; ...) — was 178, which sat right in the
                              ;; generic background's band (BAND_Y=176..184,
@@ -130,7 +150,8 @@ MARKET_MSG_Y    = MARKET_DESC_Y  ;; transient notice ("NOT ENOUGH GOLD",
                              ;; already treated as one shared "info line"
                              ;; conceptually, just drawn at a different y
                              ;; by coincidence.
-MARKET_HINT_Y   = 188
+MARKET_HINT_Y   = 185      ;; was 188, then 186 (-2px), now -1px more per
+                             ;; user direction (x also +4px, see mkt_draw_hint)
 
 ;; MARKET_STATE_REMOVE_PICKER: same grid convention as rest.h.s's
 ;; REST_STATE_PICKER, but indexing run_deck directly (cursor value IS the

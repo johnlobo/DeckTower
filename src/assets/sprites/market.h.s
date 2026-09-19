@@ -3,13 +3,13 @@
 S_MARKET_PALETTE_OFF  == 0
 S_MARKET_PALETTE_SIZE == 0
 
-;; Tile s_market_0 - 32x41 pixels, 16x41 bytes.
+;; Tile s_market_0 - 26x33 pixels, 13x33 bytes.
 S_MARKET_0_OFF      == 0
-S_MARKET_0_SIZE     == 656
-S_MARKET_0_W        == 16
-S_MARKET_0_H        == 41
-;; Tile s_market_1 - 32x41 pixels, 16x41 bytes.
-S_MARKET_1_OFF      == 656
-S_MARKET_1_SIZE     == 656
-S_MARKET_1_W        == 16
-S_MARKET_1_H        == 41
+S_MARKET_0_SIZE     == 429
+S_MARKET_0_W        == 13
+S_MARKET_0_H        == 33
+;; Tile s_market_1 - 26x33 pixels, 13x33 bytes.
+S_MARKET_1_OFF      == 429
+S_MARKET_1_SIZE     == 429
+S_MARKET_1_W        == 13
+S_MARKET_1_H        == 33

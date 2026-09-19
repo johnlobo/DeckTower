@@ -122,29 +122,16 @@ int_handler4:
 ;;DESCRIPTION
 ;; Called every interruption
 ;;
-;;DESTROYS: AF, BC, DE
+;;DESTROYS: AF, BC, DE, HL
 ;;
 int_handler5:
    ;;cpctm_setBorder_asm HW_ORANGE
 
    m_inc_nInterrupt
 
-;;  ld a, (music_switch)
-;;  or a
-;;  jr z, int_handler5_exit
-;;  exx
-;;  ex af', af  
-;;  push af
-;;  push bc
-;;  push de
-;;  push hl
-;;  call PLY_AKG_PLAY
-;;  pop hl
-;;  pop de
-;;  pop bc
-;;  pop af
-;;  ex af', af  
-;;  exx
+   call sys_sound_tick        ;; plays music/SFX + auto-stops a one-shot
+                               ;; WIN/LOSE stinger (see sys/sound.s) — no-op
+                               ;; when _snd_music_active=0
 int_handler5_exit:
 	ld hl, #int_handler6
    call cpct_setInterruptHandler_asm

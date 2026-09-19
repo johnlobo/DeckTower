@@ -59,6 +59,10 @@ rest_pick_cost_digit:    .db 0
 rest_heal_amount:    .db 0
 rest_life_before:    .db 0
 rest_msg_ptr:        .dw 0
+rest_result_x:       .db 0   ;; rest_draw_result scratch: centred x + text
+rest_result_w:       .db 0   ;; width (bytes) of whichever line was just
+                              ;; drawn, so the heart icon after it can be
+                              ;; positioned without re-measuring
 
 rest_s_title:   .asciz "REST SITE"
 rest_s_heal:    .asciz "HEAL"
@@ -115,6 +119,10 @@ game_rest_start::
 ;;   prefix on whichever rest_sel points at), and the hint line.
 ;;   Modified: AF, BC, DE, HL
 rest_draw_choice:
+    call game_draw_band_background   ;; same decorative strip as the market
+                                      ;; screen, per user direction — sits
+                                      ;; right above REST_HINT_Y with zero
+                                      ;; gap (see its own comment)
     call rest_draw_life
 
     ld hl, #rest_s_title
@@ -195,7 +203,7 @@ rest_draw_choice:
     call cpct_drawSprite_asm
 
     ld b, #REST_HINT_Y
-    ld c, #2
+    ld c, #REST_HINT_X
     ld de, #0xC000
     call cpct_getScreenPtr_asm
     ex de, hl
@@ -235,13 +243,13 @@ rdsa_x_ready:
     jp cpct_drawSprite_asm
 
 ;;-----------------------------------------------------------------
-;; rest_draw_life (internal)
-;;   Draws "LIFE: n/max" at REST_LIFE_Y, centred under the HEAL (life
-;;   recovery) icon column — the topbar itself only shows gold/level/
-;;   step/deck (game_combat_draw_topbar), so this is the only place any
-;;   rest sub-screen shows the player's current life.
-;;   Modified: AF, BC, DE, HL
-rest_draw_life:
+;; rest_build_life_str (internal)
+;;   Fills rest_buf with "LIFE: n/max", NUL-terminated — factored out of
+;;   rest_draw_life so rest_draw_result can draw the same string at its
+;;   own x (left-aligned, not centred under the HEAL icon column) with a
+;;   heart icon after it.
+;;   Modified: AF, DE, HL
+rest_build_life_str:
     ld hl, #rest_s_life_prefix
     ld de, #rest_buf
     call sys_text_str_copy
@@ -253,6 +261,17 @@ rest_draw_life:
     call gc_num2asc
     xor a
     ld (de), a
+    ret
+
+;;-----------------------------------------------------------------
+;; rest_draw_life (internal)
+;;   Draws "LIFE: n/max" at REST_LIFE_Y, centred under the HEAL (life
+;;   recovery) icon column — the topbar itself only shows gold/level/
+;;   step/deck (game_combat_draw_topbar), so this is the only place any
+;;   rest sub-screen shows the player's current life.
+;;   Modified: AF, BC, DE, HL
+rest_draw_life:
+    call rest_build_life_str
     ld hl, #rest_buf
     call sys_text_str_length
     add a, a
@@ -269,6 +288,22 @@ rest_draw_life:
     ld hl, #rest_buf
     ld c, #0
     jp sys_text_draw_string
+
+;;-----------------------------------------------------------------
+;; rest_draw_heart_icon (internal)
+;;   Draws the topbar's heart icon (topbar_icons.png frame 0) at an
+;;   arbitrary position — used by rest_draw_result to cap off the message
+;;   and life strings, per user direction.
+;;   Input: B=y, C=x
+;;   Modified: AF, BC, DE, HL
+rest_draw_heart_icon:
+    ld de, #0xC000
+    call cpct_getScreenPtr_asm
+    ex de, hl
+    ld hl, #(_s_topbar_icons_0+TOPBAR_ICON_LIFE*S_TOPBAR_ICONS_WIDTH*S_TOPBAR_ICONS_HEIGHT)
+    ld c, #S_TOPBAR_ICONS_WIDTH
+    ld b, #S_TOPBAR_ICONS_HEIGHT
+    jp cpct_drawSprite_asm
 
 ;;-----------------------------------------------------------------
 ;; rest_build_pick_list (internal)
@@ -763,7 +798,7 @@ rest_draw_confirm:
     call gc_draw_card_desc
 
     ld b, #REST_HINT_Y
-    ld c, #2
+    ld c, #REST_HINT_X
     ld de, #0xC000
     call cpct_getScreenPtr_asm
     ex de, hl
@@ -814,10 +849,26 @@ rdcc_color_set:
 ;;   Modified: AF, BC, DE, HL
 rest_draw_result:
     call game_draw_generic_background
+    call game_draw_band_background   ;; same strip as REST_STATE_CHOICE,
+                                      ;; per user direction
     call game_combat_draw_topbar
-    call rest_draw_life
+
+    ;; Message line ("HEALED n HP" / "CARD UPGRADED!" / "DECK FULLY
+    ;; UPGRADED"), centred horizontally, + a heart after it. Draw and
+    ;; measure THIS before touching rest_buf below — the HEAL path points
+    ;; rest_msg_ptr AT rest_buf itself (ruc_do_heal), so building the life
+    ;; string first would silently corrupt the message it's still reading.
+    ld hl, (rest_msg_ptr)
+    call sys_text_str_length
+    add a, a
+    ld (rest_result_w), a
+    ld b, a
+    ld a, #80
+    sub b
+    srl a
+    ld (rest_result_x), a
+    ld c, a
     ld b, #REST_RESULT_Y
-    ld c, #2
     ld de, #0xC000
     call cpct_getScreenPtr_asm
     ex de, hl
@@ -825,8 +876,60 @@ rest_draw_result:
     ld c, #0
     call sys_text_draw_string
 
-    ld b, #(REST_RESULT_Y+18)
-    ld c, #2
+    ld a, (rest_result_x)
+    ld hl, #rest_result_w
+    add a, (hl)
+    inc a                       ;; +1px gap before the heart
+    ld c, a
+    ld b, #REST_RESULT_Y
+    call rest_draw_heart_icon
+
+    ;; Arrow between the two lines, centred in the gap and on screen.
+    ld b, #REST_RESULT_ARROW_Y
+    ld c, #REST_RESULT_ARROW_X
+    ld de, #0xC000
+    call cpct_getScreenPtr_asm
+    ex de, hl
+    ld hl, #_s_arrow
+    ld c, #S_ARROW_WIDTH
+    ld b, #S_ARROW_HEIGHT
+    call cpct_drawSprite_asm
+
+    ;; Life line, centred horizontally (same as the message above), + a
+    ;; heart. Y unchanged (REST_LIFE_Y) — only the message was asked to
+    ;; move up.
+    call rest_build_life_str
+    ld hl, #rest_buf
+    call sys_text_str_length
+    add a, a
+    ld (rest_result_w), a
+    ld b, a
+    ld a, #80
+    sub b
+    srl a
+    ld (rest_result_x), a
+    ld c, a
+    ld b, #REST_LIFE_Y
+    ld de, #0xC000
+    call cpct_getScreenPtr_asm
+    ex de, hl
+    ld hl, #rest_buf
+    ld c, #0
+    call sys_text_draw_string
+
+    ld a, (rest_result_x)
+    ld hl, #rest_result_w
+    add a, (hl)
+    inc a
+    ld c, a
+    ld b, #REST_LIFE_Y
+    call rest_draw_heart_icon
+
+    ;; "PRESS ANY KEY" moved to the bottom hint line, like the CHOICE
+    ;; screen's own tip (REST_HINT_Y/REST_HINT_X), per user direction —
+    ;; was fixed 18px below the message line.
+    ld b, #REST_HINT_Y
+    ld c, #REST_HINT_X
     ld de, #0xC000
     call cpct_getScreenPtr_asm
     ex de, hl
@@ -883,7 +986,7 @@ rdh_use_sum:
     call sys_text_str_copy
     ld a, (rest_life_before)
     call gc_num2asc
-    ld hl, #rest_s_life_arrow
+    ld hl, #rest_s_life_slash
     call sys_text_str_copy
     ld a, (pc_state+pc_life)        ;; the just-clamped new value
     call gc_num2asc

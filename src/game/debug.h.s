@@ -71,7 +71,7 @@ DEBUG_ENABLED = 0    ;; 1 = compile the debug jump in. ALWAYS 0 on a commit
 ;; changes with a specific gold/deck already set, without touching the
 ;; normal new-run defaults).
 DEBUG_TARGET_MAP = 0xFF
-DEBUG_TARGET = DEBUG_TARGET_MAP
+DEBUG_TARGET = NODE_REST
 
 DEBUG_GOLD     = 100
 DEBUG_LIFE     = 50

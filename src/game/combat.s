@@ -126,8 +126,9 @@ gc_stat_digit:          .db 0
 gc_erase_slot_x:  .db 0
 combat_over::  .db 0
 combat_abandon:: .db 0   ;; 1 = player picked "abandon combat" (Esc->Y).
-;; game/app.s's gau_combat sees it and runs the same fresh-run+map path
-;; as a defeat. Cleared by game_combat_init. Kept a plain signal (not a
+;; game/app.s's gau_combat sees it and runs the same gau_defeat path as a
+;; real defeat — back to the main menu (game/menu.s), not the map.
+;; Cleared by game_combat_init. Kept a plain signal (not a
 ;; jp game_map_init from here) so game/combat.s never calls into map.
 combat_target_sel:: .db 0   ;; 0/1 — which ec_state slot a single-target card
                              ;; hits, only meaningful when combat_enemy_count=2
@@ -1291,9 +1292,10 @@ gc_abandon_s: .asciz "ABANDON COMBAT? Y/N"
 ;;   Key_Esc's real handler (see gc_hand_key_actions). While aiming, Esc
 ;;   still just cancels targeting (game_combat_cancel_targeting) — same as
 ;;   before. Otherwise it opens a Y/N confirmation; Y abandons the fight
-;;   and starts a fresh run — it just raises combat_abandon and returns;
-;;   game/app.s's gau_combat then runs the same fresh-run+map path as a
-;;   defeat (combat.s never calls into game/map itself). N just dismisses. Blocks on the Y/N wait (a deliberate modal pause, same as
+;;   and returns to the main menu — it just raises combat_abandon and
+;;   returns; game/app.s's gau_combat then runs the same gau_defeat path as
+;;   a real defeat (combat.s never calls into game/map or game/menu
+;;   itself). N just dismisses. Blocks on the Y/N wait (a deliberate modal pause, same as
 ;;   model01's own quit dialog) but still pumps gc_hit_anim_tick so a
 ;;   still-rising damage number doesn't freeze — see gc_wait_pumped's
 ;;   comment for why that matters.
@@ -1325,10 +1327,11 @@ gcep_no:
 gcep_yes:
     call sys_messages_close
     ld a, #1
-    ld (combat_abandon), a            ;; game/app.s does the fresh-run + map
-    ret                                ;; transition next frame (gau_combat),
-                                       ;; same as a defeat — combat never
-                                       ;; calls game_map_init itself now
+    ld (combat_abandon), a            ;; game/app.s does the menu transition
+    ret                                ;; next frame (gau_combat -> gau_
+                                       ;; defeat), same as a real defeat —
+                                       ;; combat never calls game_menu_start
+                                       ;; itself
 
 
 ;;-----------------------------------------------------------------
@@ -1683,12 +1686,17 @@ gcce_check_pc:
 gcce_victory:
     ld a, #1
     ld (combat_over), a
+    call sys_sound_start_win_music     ;; keeps playing through the reward
+                                        ;; screen too — nothing there stops
+                                        ;; or restarts it
     ld hl, #gc_over_s_victory
     ld a, #GC_OVER_PEN_WIN
     jp gc_show_end_banner
 gcce_defeat:
     ld a, #1
     ld (combat_over), a
+    call sys_sound_start_lose_music    ;; game_menu_start (gau_defeat) switches
+                                        ;; to menu music once dismissed
     ld hl, #gc_over_s_defeat
     ld a, #GC_OVER_PEN_LOSE
     jp gc_show_end_banner

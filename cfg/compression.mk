@@ -47,6 +47,11 @@ $(eval $(call PACKZX7B,market_pack,src/assets/sprites/))
 $(eval $(call ADD2PACK,rest_pack,src/assets/sprites/rest.bin))
 $(eval $(call PACKZX7B,rest_pack,src/assets/sprites/))
 
+## Main-menu background (screen-format full-screen image, see
+## cfg/image_conversion.mk's menu02.png comment). 16384 -> ~3.6KB.
+$(eval $(call ADD2PACK,menu_bg_pack,src/assets/sprites/menu02.bin))
+$(eval $(call PACKZX7B,menu_bg_pack,src/assets/sprites/))
+
 
 
 

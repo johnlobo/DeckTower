@@ -62,6 +62,10 @@ mkt_pick_box_x:       .db 0
 mkt_pick_box_y:       .db 0
 mkt_pick_box_valid:   .db 0
 mkt_pick_card_id:     .db 0
+mkt_cost_digit:       .db 0
+mkt_arrow_last_x:     .db 0xFF  ;; last-drawn selection-arrow position —
+mkt_arrow_last_y:     .db 0     ;; 0xFF in x = nothing drawn yet, see
+                                 ;; mkt_draw_arrow
 
 mkt_s_title:   .asciz "MARKET"
 mkt_s_remove:  .asciz "REMOVE CARD"
@@ -272,7 +276,7 @@ mkt_draw_offer_slot:
     add hl, de
     ld a, (hl)
     or a
-    jr nz, mdos_sold
+    jp nz, mdos_sold
 
     ld a, (mkt_pick_grid_i)
     ld hl, #mkt_card_id
@@ -290,6 +294,32 @@ mkt_draw_offer_slot:
     ex de, hl
     ld a, (mkt_pick_card_id)
     call gc_draw_card
+
+    ;; cost badge, top-left corner — gc_draw_card only draws the base
+    ;; sprite + upgrade overlay, never the cost digit; every OTHER
+    ;; gc_draw_card caller (combat.s's hand, reward.s's offer row) draws
+    ;; its own cost badge right after — market's was simply missing
+    ;; (user-reported: "las cartas no tienen coste"). Market offers are
+    ;; never upgraded (mkt_card_id holds plain ids, never CARD_UPGRADED_
+    ;; BIT-set), so always white (pen 15), no yellow-upgraded branch
+    ;; needed here unlike reward.s's version.
+    ld a, (mkt_pick_card_id)
+    and #CARD_ID_MASK
+    ld hl, #gc_card_cost
+    ld e, a
+    ld d, #0
+    add hl, de
+    ld a, (hl)
+    ld (mkt_cost_digit), a
+    ld a, (mkt_pick_tmp_x)
+    ld c, a
+    ld b, #(MARKET_CARD_Y+2)
+    ld de, #0xC000
+    call cpct_getScreenPtr_asm
+    ex de, hl
+    ld b, #15                       ;; pen 15 = Bright White (PALETTE0)
+    ld a, (mkt_cost_digit)
+    call sys_text_draw_small_char_number
 
     ;; price line, "nnG"
     ld a, (mkt_pick_grid_i)
@@ -415,26 +445,30 @@ mkt_draw_row2:
 
 ;;-----------------------------------------------------------------
 ;; mkt_draw_arrow (internal)
-;;   Erases both possible arrow rows (row1 above the cards, row2 above
-;;   REMOVE/LEAVE — cheap, avoids tracking which row the arrow was last
-;;   drawn on) then redraws it above whichever item mkt_sel points at.
+;;   Erases the arrow's own last-drawn position (tight box, exactly its
+;;   footprint — mkt_arrow_last_x/y) ONLY, then redraws it above whichever
+;;   item mkt_sel points at. Was: unconditionally erase BOTH whole arrow
+;;   rows every call, "cheap, avoids tracking which row it was on" — but
+;;   MARKET_ARROW_ROW2_Y's span (109-126) overlaps MARKET_DESC_Y's
+;;   (104-113), so that blanket erase clipped whatever else sits in
+;;   either row's Y band regardless of where the arrow was actually going
+;;   (user-reported both directions: desc clipping the arrow, then, after
+;;   the fix that swapped draw order, the arrow's own blanket erase
+;;   clipping desc instead). A tight per-arrow erase, only touching its
+;;   own previous S_ARROW_WIDTH x S_ARROW_HEIGHT box, can't clip anything
+;;   else — per user direction.
 ;;   Modified: AF, BC, DE, HL
 mkt_draw_arrow:
-    ld b, #MARKET_ARROW_ROW1_Y
-    ld c, #MARKET_CARD_X0
+    ld a, (mkt_arrow_last_x)
+    cp #0xFF                        ;; sentinel: nothing drawn yet (fresh
+    jr z, mda_no_old_erase           ;; full redraw just reset this)
+    ld c, a
+    ld a, (mkt_arrow_last_y)
+    ld b, a
     ld d, #S_ARROW_HEIGHT
-    ld e, #(MARKET_CARD_SPACING*3+S_ARROW_WIDTH)  ;; span across the 4
-                                     ;; card slots' arrow positions —
-                                     ;; was c=0 e=80 (whole screen row)
+    ld e, #S_ARROW_WIDTH
     call gc_erase_row
-    ld b, #MARKET_ARROW_ROW2_Y
-    ld c, #MARKET_OPTION_ARROW_X0
-    ld d, #S_ARROW_HEIGHT
-    ld e, #(MARKET_OPTION_ARROW_X1+S_ARROW_WIDTH-MARKET_OPTION_ARROW_X0)
-                                     ;; span across REMOVE/LEAVE's two
-                                     ;; arrow columns
-    call gc_erase_row
-
+mda_no_old_erase:
     ld a, (mkt_sel)
     push af
     call mkt_item_x                 ;; c = x
@@ -446,6 +480,10 @@ mkt_draw_arrow:
 mda_row2:
     ld b, #MARKET_ARROW_ROW2_Y
 mda_have_y:
+    ld a, c
+    ld (mkt_arrow_last_x), a
+    ld a, b
+    ld (mkt_arrow_last_y), a
     ld de, #0xC000
     call cpct_getScreenPtr_asm
     ex de, hl
@@ -462,8 +500,9 @@ mda_have_y:
 ;;   Modified: AF, BC, DE, HL
 mkt_draw_desc:
     ld b, #MARKET_DESC_Y
-    ld c, #2                        ;; matches gc_draw_card_desc's own x
-                                     ;; below
+    ld c, #MARKET_CARD_X0           ;; aligned with card 0's own x,
+                                     ;; per user direction (was a plain
+                                     ;; byte offset before)
     ld d, #9
     ld e, #58                       ;; longest description string is 29
                                      ;; chars (PRECISE SLASH:...VUL,
@@ -490,7 +529,7 @@ mkt_draw_desc:
     add hl, de
     ld a, (hl)
     ld b, #MARKET_DESC_Y
-    ld c, #2
+    ld c, #MARKET_CARD_X0           ;; aligned with card 0's own x
     jp gc_draw_card_desc
 
 ;;-----------------------------------------------------------------
@@ -500,9 +539,10 @@ mkt_clear_msg:
     xor a
     ld (mkt_msg_active), a
     ld b, #MARKET_MSG_Y
-    ld c, #2                        ;; matches the message text's own x
-                                     ;; (and mkt_draw_desc's, MARKET_MSG_Y
-                                     ;; now equals MARKET_DESC_Y)
+    ld c, #MARKET_CARD_X0           ;; matches the message text's own x
+                                     ;; below (and mkt_draw_desc's,
+                                     ;; MARKET_MSG_Y now equals MARKET_
+                                     ;; DESC_Y) -- aligned with card 0's x
     ld d, #9
     ld e, #58                       ;; matches mkt_draw_desc's own erase
                                      ;; width, not just the message's own
@@ -523,9 +563,7 @@ mkt_show_msg:
     ld a, #1
     ld (mkt_msg_active), a
     ld b, #MARKET_MSG_Y
-    ld c, #2                        ;; matches the message text's own x
-                                     ;; (and mkt_draw_desc's, MARKET_MSG_Y
-                                     ;; now equals MARKET_DESC_Y)
+    ld c, #MARKET_CARD_X0           ;; same alignment as mkt_clear_msg above
     ld d, #9
     ld e, #58                       ;; matches mkt_draw_desc's own erase
                                      ;; width, not just the message's own
@@ -537,7 +575,8 @@ mkt_show_msg:
                                      ;; Was c=0 e=80 (whole screen row)
     call gc_erase_row
     ld b, #MARKET_MSG_Y
-    ld c, #2
+    ld c, #MARKET_CARD_X0           ;; must match the erase above and
+                                     ;; desc's own x
     ld de, #0xC000
     call cpct_getScreenPtr_asm
     ex de, hl
@@ -550,7 +589,9 @@ mkt_show_msg:
 ;;   Modified: AF, BC, DE, HL
 mkt_draw_hint:
     ld b, #MARKET_HINT_Y
-    ld c, #2
+    ld c, #4                        ;; was 2, +2 bytes (4px) per user
+                                     ;; direction (MARKET_HINT_Y itself
+                                     ;; also -2px, see market.h.s)
     ld de, #0xC000
     call cpct_getScreenPtr_asm
     ex de, hl
@@ -564,6 +605,12 @@ mkt_draw_hint:
 ;;   slots, row 2, the arrow, the description, and the hint.
 ;;   Modified: AF, BC, DE, HL
 mkt_draw_all:
+    ld a, #0xFF
+    ld (mkt_arrow_last_x), a    ;; 0xFF = "nothing drawn yet" -- fresh
+                                 ;; full redraw, mkt_draw_arrow below must
+                                 ;; not try to erase a stale/garbage
+                                 ;; position left over from a previous
+                                 ;; screen or a previous market visit
     call game_draw_generic_background
     call game_draw_band_background     ;; per user direction, same as
                                         ;; game/reward.s (BAND_Y=176..184,
@@ -598,8 +645,16 @@ mda_slot_loop:
     jr nz, mda_slot_loop
 
     call mkt_draw_row2
+    call mkt_draw_desc              ;; desc BEFORE arrow -- desc's own
+                                     ;; erase (MARKET_DESC_Y=104..113)
+                                     ;; overlaps MARKET_ARROW_ROW2_Y's span
+                                     ;; (109..126), so if arrow drew first
+                                     ;; this erase clipped its top few px
+                                     ;; whenever the arrow was on REMOVE/
+                                     ;; LEAVE (user-reported: "le falta un
+                                     ;; trozo"). Arrow must be the LAST
+                                     ;; draw so nothing runs over it after.
     call mkt_draw_arrow
-    call mkt_draw_desc
     xor a
     ld (mkt_msg_active), a
     jp mkt_draw_hint
@@ -637,6 +692,14 @@ mkt_update_browse:
     call cpct_isKeyPressed_asm
     or a
     ret nz
+    ld hl, #Key_CursorUp
+    call cpct_isKeyPressed_asm
+    or a
+    ret nz
+    ld hl, #Key_CursorDown
+    call cpct_isKeyPressed_asm
+    or a
+    ret nz
     ld hl, #Key_Space
     call cpct_isKeyPressed_asm
     or a
@@ -655,26 +718,73 @@ mub_dispatch:
     dec a
     ld (mkt_sel), a
     call mkt_clear_msg
+    call mkt_draw_desc              ;; desc BEFORE arrow -- desc's own
+                                     ;; erase (MARKET_DESC_Y=104..113)
+                                     ;; overlaps MARKET_ARROW_ROW2_Y's span
+                                     ;; (109..126), so if arrow drew first
+                                     ;; this erase clipped its top few px
+                                     ;; whenever the arrow was on REMOVE/
+                                     ;; LEAVE (user-reported: "le falta un
+                                     ;; trozo"). Arrow must be the LAST
+                                     ;; draw so nothing runs over it after.
     call mkt_draw_arrow
-    call mkt_draw_desc
     jr mub_locked
 mub_right:
     ld hl, #Key_CursorRight
     call cpct_isKeyPressed_asm
     or a
-    jr z, mub_space
+    jp z, mub_down
     ld a, (mkt_sel)
     cp #(MARKET_ITEM_COUNT-1)
     jr z, mub_locked
     inc a
     ld (mkt_sel), a
     call mkt_clear_msg
-    call mkt_draw_arrow
     call mkt_draw_desc
+    call mkt_draw_arrow
 mub_locked:
     ld a, #1
     ld (mkt_input_locked), a
     ret
+
+;; mub_down / mub_up (internal) -- Down/Up jump straight between the card
+;; row and the icon row, per user direction, instead of only being
+;; reachable by cycling Left/Right one item at a time. Down from any card
+;; (sel 0-3) goes to whichever icon sits under its half of the row (0-1 ->
+;; REMOVE, 2-3 -> LEAVE); Up from an icon goes back to the first card of
+;; that same half (REMOVE -> card 0, LEAVE -> card 2). No-op (falls
+;; through) if already on the row the key would move to.
+mub_down:
+    ld hl, #Key_CursorDown
+    call cpct_isKeyPressed_asm
+    or a
+    jr z, mub_up
+    ld a, (mkt_sel)
+    cp #MARKET_OFFER_COUNT
+    jr nc, mub_locked                ;; already on row 2: no-op
+    cp #2
+    ld a, #MARKET_ITEM_REMOVE
+    jr c, mub_row_move
+    ld a, #MARKET_ITEM_LEAVE
+    jr mub_row_move
+mub_up:
+    ld hl, #Key_CursorUp
+    call cpct_isKeyPressed_asm
+    or a
+    jr z, mub_space
+    ld a, (mkt_sel)
+    cp #MARKET_OFFER_COUNT
+    jr c, mub_locked                  ;; already on row 1: no-op
+    cp #MARKET_ITEM_LEAVE
+    ld a, #0
+    jr nz, mub_row_move
+    ld a, #2
+mub_row_move:
+    ld (mkt_sel), a
+    call mkt_clear_msg
+    call mkt_draw_desc
+    call mkt_draw_arrow
+    jr mub_locked
 mub_space:
     ld hl, #Key_Space
     call cpct_isKeyPressed_asm
@@ -1069,8 +1179,8 @@ mkt_pick_xor_box_at_tmp:
 ;;   Modified: AF, BC, DE, HL
 mkt_pick_draw_desc:
     ld b, #MARKET_PICK_DESC_Y
-    ld c, #2                        ;; matches gc_draw_card_desc's own x
-                                     ;; below
+    ld c, #MARKET_CARD_X0           ;; aligned with card 0's own x, same
+                                     ;; as mkt_draw_desc's identical change
     ld d, #9
     ld e, #58                       ;; same max-content figure as
                                      ;; mkt_draw_desc — was c=0 e=80
@@ -1083,7 +1193,7 @@ mkt_pick_draw_desc:
     add hl, de
     ld a, (hl)
     ld b, #MARKET_PICK_DESC_Y
-    ld c, #2
+    ld c, #MARKET_CARD_X0           ;; aligned with card 0's own x
     jp gc_draw_card_desc
 
 ;;-----------------------------------------------------------------

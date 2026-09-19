@@ -58,3 +58,24 @@ sys_compression_unpack::
     ex de, hl                     ;; DE = dest_end
     pop hl                        ;; HL = pack_end
     jp cpct_zx7b_decrunch_s_asm   ;; DE = dest_end, HL = source_end
+
+;;-----------------------------------------------------------------
+;;
+;; sys_compression_unpack_screen
+;;
+;;  Decompresses a ZX7B-packed "screen"-format image (cfg/image_conversion.
+;;  mk's SET_IMG_FORMAT screen -- bytes already in real CPC VRAM interlace
+;;  order) straight onto the visible screen at 0xC000..0xFFFF (16384 bytes,
+;;  one full bank). No intermediate buffer: unlike sys_compression_unpack's
+;;  sprite packs (which need a plain row-major RAM buffer for cpct_
+;;  drawSprite_asm to blit from afterwards), a full-screen image's on-screen
+;;  footprint IS one consecutive address run, exactly what cpct_zx7b_
+;;  decrunch_s_asm requires.
+;;
+;;  Input:  HL = <pack>_pack_end (address of the last compressed byte)
+;;  Output: 0xC000..0xFFFF overwritten with the decompressed screen
+;;  Modified: AF, BC, DE, HL
+;;
+sys_compression_unpack_screen::
+    ld de, #0xFFFF                ;; dest_end -- fixed, always a full screen
+    jp cpct_zx7b_decrunch_s_asm

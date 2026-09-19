@@ -68,7 +68,16 @@ $(eval $(call IMG2SP, SET_IMG_FORMAT  , sprites            ))
 $(eval $(call IMG2SP, SET_OUTPUT      , c                  ))
 $(eval $(call IMG2SP, SET_PALETTE_FW  , $(PALETTE0)         ))
 $(eval $(call IMG2SP, CONVERT_PALETTE , $(PALETTE0), g_palette0 ))
-$(eval $(call IMG2SP, CONVERT         , assets/sprites/font_chars_0.png , 4, 432, s_font_0, ,))
+$(eval $(call IMG2SP, CONVERT         , assets/sprites/font_chars_0.png , 4, 459, s_font_0, ,))
+## 459 = 51 frames * 9px (was 432/48). Frames 48/49/50 are dedicated '/'/
+## '-'/'>' glyphs, appended the same way ':' was (see sys/text.s's draw_
+## string_2): all three (ASCII 47, 45, 62) used to fall through into the
+## digit/letter index formulas instead of their own glyph (same collision
+## class as the documented ':' gotcha in CLAUDE.md — ';'/'<'/'='/'>' were
+## already flagged there as "aliased to digits and unusable, same fix
+## pattern if any of those are ever needed"; '>' just became needed).
+## Real bug, user-reported: game/rest.s's "LIFE: n -> m" heal message
+## rendered garbage in place of both '-' and '>'.
 $(eval $(call IMG2SP, CONVERT         , assets/sprites/small_numbers.png , 4, 5, s_small_numbers, ,))
 $(eval $(call IMG2SP, CONVERT         , assets/sprites/arrow.png , 14, 17, s_arrow, ,))
 $(eval $(call IMG2SP, CONVERT         , assets/sprites/topbar_icons.png , 6, 8, s_topbar_icons, ,))
@@ -84,8 +93,8 @@ $(eval $(call IMG2SP, CONVERT         , assets/sprites/cards.png , 16, 42, s_car
 $(eval $(call IMG2SP, CONVERT         , assets/sprites/nodes.png , 12, 12, s_nodes, ,))
 $(eval $(call IMG2SP, CONVERT         , assets/sprites/player.png , 16, 40, s_player, ,))
 $(eval $(call IMG2SP, CONVERT         , assets/sprites/small_icons.png , 8, 10, s_small_icons, ,))
-$(eval $(call IMG2SP, CONVERT         , assets/sprites/rest.png , 38, 31, s_rest, ,))
-$(eval $(call IMG2SP, CONVERT         , assets/sprites/market.png , 32, 41, s_market, ,))
+$(eval $(call IMG2SP, CONVERT         , assets/sprites/rest.png , 34, 27, s_rest, ,))
+$(eval $(call IMG2SP, CONVERT         , assets/sprites/market.png , 26, 33, s_market, ,))
 ## enemies.png: full 25-frame sheet -> one .bin (frames 00..24, 320B each),
 ## seeded whole into 128K bank 1 at boot (src/sys/loader.s's sl_payload_table,
 ## ENEMIES_BANK_OFF). combat.s's gc_unpack_enemy copies just the 1-2 on-screen
@@ -110,6 +119,19 @@ $(eval $(call IMG2SP, SET_IMG_FORMAT  , zgtiles            ))
 $(eval $(call IMG2SP, CONVERT         , assets/maps/combat-tileset.png , 8, 8, s_combat_tileset, ,))
 $(eval $(call IMG2SP, SET_IMG_FORMAT  , sprites            ))
 $(eval $(call IMG2SP, SET_FOLDER      , src/assets/sprites  ))
+
+## menu02.png: main-menu background, 160x199px (near full screen). "screen"
+## format (-scr) lays bytes out in real CPC VRAM interlace order, so the
+## decompressed data can be dropped straight at 0xC000 with no reformatting
+## — img2tileset pads the missing 1px row itself, output is exactly 16384B
+## (one full screen bank). ZX7B-packed (cfg/compression.mk's menu_bg_pack)
+## like rest/market: 16384 -> ~3.6KB. game/menu.s unpacks it directly onto
+## the screen (sys/compression.s's sys_compression_unpack_screen), not into
+## _scratch_buf like the sprite packs — a full screen is already consecutive
+## VRAM bytes, no intermediate buffer needed.
+$(eval $(call IMG2SP, SET_IMG_FORMAT  , screen             ))
+$(eval $(call IMG2SP, CONVERT         , assets/sprites/menu02.png , 160, 199, s_menu02, ,))
+$(eval $(call IMG2SP, SET_IMG_FORMAT  , sprites            ))
 
 ## Reused as-is from DeckHero (see /config/workspace/DeckHero/assets/nodes.png):
 ## nodes 0-4 = room-type icons, node 5 = boss icon (DeckTower repurposes it — DeckHero
