@@ -19,6 +19,7 @@
 .include "cpctelera.h.s"
 .include "game/run.h.s"
 .include "game/combat.h.s"   ;; sizeof_pc / pc_life / pc_max_life — pc_state lives here
+.include "game/potions_data.h.s"   ;; POTION_EMPTY / POTION_INVENTORY_MAX
 .include "globals.inc"
 
 ;;
@@ -46,6 +47,10 @@ run_market_removes:: .db 0    ;; how many "remove card" purchases made so
                                 ;; far this run — game/market.s's removal
                                 ;; price scales with this (DESIGN.md:
                                 ;; "eliminar carta ~40, creciente cada uso")
+run_potions::       .ds POTION_INVENTORY_MAX   ;; POTION_EMPTY = no potion in that slot
+run_potion_count::  .db 0
+grap_potion_id:  .db 0
+grrp_idx:        .db 0
 grac_card_id:    .db 0
 grrc_idx:        .db 0
 
@@ -91,6 +96,16 @@ game_run_init_new::
     ld (hl), #2
     ld a, #8
     ld (run_deck_count), a
+
+    ld hl, #run_potions
+    ld (hl), #POTION_EMPTY
+    inc hl
+    ld (hl), #POTION_EMPTY
+    inc hl
+    ld (hl), #POTION_EMPTY
+    xor a
+    ld (run_potion_count), a
+
     xor a
     ld (run_market_removes), a
 
@@ -148,6 +163,69 @@ game_run_add_card::
     ret
 grac_full:
     scf
+    ret
+
+;;-----------------------------------------------------------------
+;;
+;; game_run_add_potion
+;;
+;;  Appends a potion id to the first POTION_EMPTY slot. Mirrors
+;;  game_run_add_card exactly, but over a fixed 3-slot array with
+;;  sentinel-marked empties instead of a count-terminated list — a potion
+;;  can be removed from the MIDDLE (game_run_remove_potion), unlike the
+;;  deck which never removes mid-run except via the market's own shift-left
+;;  helper, so "first empty slot" is the simplest correct placement rule.
+;;  Input:  A = potion id
+;;  Output: carry set if the inventory was full (potion NOT added)
+;;  Modified: AF, BC, HL
+;;
+game_run_add_potion::
+    ld (grap_potion_id), a
+    ld hl, #run_potions
+    ld b, #POTION_INVENTORY_MAX
+grap_scan:
+    ld a, (hl)
+    cp #POTION_EMPTY
+    jr z, grap_found
+    inc hl
+    djnz grap_scan
+    scf
+    ret
+grap_found:
+    ld a, (grap_potion_id)
+    ld (hl), a
+    ld a, (run_potion_count)
+    inc a
+    ld (run_potion_count), a
+    or a
+    ret
+
+;;-----------------------------------------------------------------
+;;
+;; game_run_remove_potion
+;;
+;;  Sets run_potions[A] back to POTION_EMPTY (a potion is USED, not
+;;  shifted like a removed card — the other two slots don't move).
+;;  Input:  A = index into run_potions (0..POTION_INVENTORY_MAX-1)
+;;  Output: -
+;;  Modified: AF, HL
+;;
+game_run_remove_potion::
+    ld (grrp_idx), a
+    ld hl, #run_potions
+    ld a, (grrp_idx)
+    or a
+    jr z, grrp_at
+    ld b, a
+    ld a, #POTION_EMPTY   ;; harmless reuse of a as loop-index-free advance
+grrp_advance:
+    inc hl
+    djnz grrp_advance
+grrp_at:
+    ld (hl), #POTION_EMPTY
+    ld a, (run_potion_count)
+    dec a
+    ld (run_potion_count), a
     ret
 
 ;;-----------------------------------------------------------------

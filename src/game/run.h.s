@@ -14,6 +14,8 @@
 ;;  along with this program.  If not, see <http://www.gnu.org/licenses/>.
 ;;-------------------------------------------------------------------------------
 
+.include "game/potions_data.h.s"
+
 ;;==============================================================================
 ;;  game/run.h.s — persistent state for the CURRENT run: gold and the
 ;;  player's real deck (survives between fights, unlike combat.s's

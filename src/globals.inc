@@ -253,10 +253,14 @@
 .globl run_deck
 .globl run_deck_count
 .globl run_market_removes
+.globl run_potions
+.globl run_potion_count
 .globl game_run_init_new
 .globl game_run_add_gold
 .globl game_run_add_card
 .globl game_run_remove_card
+.globl game_run_add_potion
+.globl game_run_remove_potion
 
 ;; game/potions_data.s
 .globl gc_potion_name
