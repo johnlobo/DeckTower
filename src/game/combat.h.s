@@ -74,6 +74,12 @@ EndStruct ec
 
 COMBAT_MAX_ENEMIES = 3   ;; TECH.md: 1 for normal fights, up to 3 for elite/boss with escorts
 
+;; Potion row focus (game/combat.s) — 0 = hand has input focus (existing
+;; Left/Right/Space behaviour unchanged), 1 = potion row has focus.
+;; Toggled by Key_P.
+COMBAT_POTION_FOCUS_HAND    = 0
+COMBAT_POTION_FOCUS_POTIONS = 1
+
 ;;------------------------------------------------------------------------------
 ;; Hand rendering (fan layout, per user direction — same trick as DeckHero:
 ;; draw left-to-right so each card's left edge covers the previous card's

@@ -21,6 +21,7 @@
 .include "game/map.h.s"          ;; NODE_ELITE/NODE_BOSS, for combat_encounter_type
 .include "game/enemies_data.h.s" ;; ENEMY_L1_* ranges, for enemy selection below
 .include "game/cards_data.h.s"   ;; CARD_UPGRADED_BIT/CARD_ID_MASK/CARD_OVERLAY_FRAME, for gc_draw_card
+.include "game/potions_data.h.s"   ;; POTION_EMPTY/POTION_INVENTORY_MAX/gc_potion_bytecode
 .include "sys/messages.h.s"      ;; MSG_Y/MSG_H, for the victory/defeat hint line
 .include "game/ui.h.s"           ;; PLAYER_BANK / PLAYER_BANK_OFF / S_PLAYER_FRAME_BYTES
 .include "game/debug.h.s"        ;; DEBUG_ENABLED, for game_debug_force_enemy
@@ -37,6 +38,15 @@ combat_enemy_count::   .db 0
 combat_hand::         .ds COMBAT_HAND_MAX
 combat_hand_count::    .db 0
 combat_hand_sel::       .db 0
+
+combat_potion_focus:: .db 0   ;; COMBAT_POTION_FOCUS_HAND at combat start
+combat_potion_sel::    .db 0   ;; 0-2, which potion slot is highlighted
+combat_pending_potion_slot:: .db 0xFF   ;; 0xFF = no potion mid-targeting;
+                                          ;; else 0-2, the run_potions slot
+                                          ;; game_combat_play_selected's
+                                          ;; confirm-Space should apply
+gc_potion_slot_scratch: .db 0
+gc_potion_id_scratch:   .db 0
 
 combat_deck::            .ds COMBAT_DECK_MAX
 combat_deck_count::       .db 0
@@ -359,6 +369,10 @@ gci_life_done:
     xor a
     ld (combat_target_sel), a
     ld (combat_targeting), a
+    ld (combat_potion_focus), a
+    ld (combat_potion_sel), a
+    ld a, #0xFF
+    ld (combat_pending_potion_slot), a
 
     ;; Enemy selection, by combat_encounter_type (set by game/app.s from
     ;; game_map_get_target_type right before this runs), from the Level 1
@@ -1817,10 +1831,29 @@ game_combat_hand_update::
     call cpct_isKeyPressed_asm
     or a
     ret nz
+    ld hl, #Key_P
+    call cpct_isKeyPressed_asm
+    or a
+    ret nz
     xor a
     ld (gc_hand_input_locked), a
     ret
 gchu_check:
+    ld hl, #Key_P
+    call cpct_isKeyPressed_asm
+    or a
+    jr z, gchu_no_toggle
+    ld a, (combat_potion_focus)
+    xor #1
+    ld (combat_potion_focus), a
+    ld a, #1
+    ld (gc_hand_input_locked), a
+    ret
+gchu_no_toggle:
+    ld a, (combat_potion_focus)
+    cp #COMBAT_POTION_FOCUS_POTIONS
+    jp z, gc_potion_row_update
+
     ld iy, #gc_hand_key_actions
     call sys_input_generic_update
     ld hl, #Key_CursorLeft
@@ -1852,7 +1885,190 @@ gchu_lock:
     ld (gc_hand_input_locked), a
     ret
 
+;;-----------------------------------------------------------------
+;; gc_potion_is_single_target (internal)
+;;   Input: A = potion id. Output: A = 1 if its bytecode's first opcode
+;;   needs a target (OP_DAMAGE/OP_DAMAGE_REPEAT/OP_APPLY_STATUS — mirrors
+;;   gc_selected_card_is_single_target's own opcode list), 0 otherwise.
+;;   Modified: AF, DE, HL
+gc_potion_is_single_target:
+    add a, a
+    ld hl, #gc_potion_bytecode
+    ld e, a
+    ld d, #0
+    add hl, de
+    ld e, (hl)
+    inc hl
+    ld d, (hl)
+    ex de, hl
+    ld a, (hl)
+    cp #OP_DAMAGE
+    jr z, gpist_yes
+    cp #OP_DAMAGE_REPEAT
+    jr z, gpist_yes
+    cp #OP_APPLY_STATUS
+    jr z, gpist_yes
+    xor a
+    ret
+gpist_yes:
+    ld a, #1
+    ret
 
+;;-----------------------------------------------------------------
+;; gc_potion_row_update (internal)
+;;   Left/Right moves combat_potion_sel (clamp, no wrap). Space on a
+;;   filled slot either uses the potion immediately (self-only effect) or
+;;   enters aim mode (single-target — only Extracto Venenoso today) via
+;;   the SAME combat_targeting flag cards use, so game_combat_hand_prev/
+;;   next's existing "aiming: move the arrow" branch (gc_targeting_flip)
+;;   works unchanged for potions too. combat_pending_potion_slot tells
+;;   game_combat_play_selected's Space-confirm to run gc_potion_confirm
+;;   instead of the card path.
+;;   Modified: AF, BC, DE, HL, IX, IY
+gc_potion_row_update:
+    ld hl, #Key_CursorLeft
+    call cpct_isKeyPressed_asm
+    or a
+    jr z, gpru_right
+    ld a, (combat_potion_sel)
+    or a
+    jp z, gpru_locked
+    dec a
+    ld (combat_potion_sel), a
+    jp gpru_locked
+gpru_right:
+    ld hl, #Key_CursorRight
+    call cpct_isKeyPressed_asm
+    or a
+    jr z, gpru_space
+    ld a, (combat_potion_sel)
+    cp #(POTION_INVENTORY_MAX-1)
+    jp z, gpru_locked
+    inc a
+    ld (combat_potion_sel), a
+    jp gpru_locked
+gpru_space:
+    ld hl, #Key_Space
+    call cpct_isKeyPressed_asm
+    or a
+    ret z                        ;; nothing pressed this frame: stay unlocked
+
+    ld a, (combat_potion_sel)
+    ld (gc_potion_slot_scratch), a
+    ld hl, #run_potions
+    ld e, a
+    ld d, #0
+    add hl, de
+    ld a, (hl)
+    cp #POTION_EMPTY
+    jr z, gpru_locked             ;; empty slot: consume the press, no-op
+
+    ld (gc_potion_id_scratch), a
+    call gc_potion_is_single_target
+    or a
+    jr z, gpru_use_now
+
+    ld a, (combat_enemy_count)
+    cp #2
+    jr nz, gpru_use_now           ;; single enemy: nothing to aim, use directly
+    ld a, (ec_state+ec_life)
+    or a
+    jr z, gpru_use_now
+    ld a, (ec_state+sizeof_ec+ec_life)
+    or a
+    jr z, gpru_use_now
+
+    ld a, (gc_potion_slot_scratch)
+    ld (combat_pending_potion_slot), a
+    ld a, #1
+    ld (combat_targeting), a
+    call game_combat_draw_target_arrow
+    jr gpru_locked
+
+gpru_use_now:
+    ld ix, #pc_state
+    ld a, (gc_potion_id_scratch)
+    add a, a
+    ld hl, #gc_potion_bytecode
+    ld e, a
+    ld d, #0
+    add hl, de
+    ld e, (hl)
+    inc hl
+    ld d, (hl)
+    ex de, hl
+    ld iy, #ec_state
+    ld a, (combat_enemy_count)
+    cp #2
+    jr nz, gpru_target_ok
+    ld a, (combat_target_sel)
+    or a
+    jr z, gpru_target_ok
+    ld iy, #(ec_state+sizeof_ec)
+gpru_target_ok:
+    call sys_bytecode_run
+
+    ld a, (gc_potion_slot_scratch)
+    call game_run_remove_potion
+    call game_draw_potion_slots
+    call game_combat_draw_hud
+    call game_combat_draw_topbar
+    call gc_check_end
+
+gpru_locked:
+    ld a, #1
+    ld (gc_hand_input_locked), a
+    ret
+
+;;-----------------------------------------------------------------
+;; gc_potion_confirm (internal)
+;;   Reached from game_combat_play_selected when a potion (not a card) is
+;;   mid-targeting and this Space press confirms it — applies
+;;   gc_potion_bytecode[run_potions[combat_pending_potion_slot]] against
+;;   the currently-aimed enemy slot (combat_target_sel), same targeting
+;;   convention game_combat_play_selected's own card-confirm path uses.
+;;   Modified: AF, BC, DE, HL, IX, IY
+gc_potion_confirm:
+    xor a
+    ld (combat_targeting), a
+    ld a, (combat_pending_potion_slot)
+    ld (gc_potion_slot_scratch), a
+    ld hl, #run_potions
+    ld e, a
+    ld d, #0
+    add hl, de
+    ld a, (hl)
+    ld hl, #gc_potion_bytecode
+    add a, a
+    ld e, a
+    ld d, #0
+    add hl, de
+    ld e, (hl)
+    inc hl
+    ld d, (hl)
+    ex de, hl
+    ld ix, #pc_state
+    ld iy, #ec_state
+    ld a, (combat_enemy_count)
+    cp #2
+    jr nz, gpc_target_ok
+    ld a, (combat_target_sel)
+    or a
+    jr z, gpc_target_ok
+    ld iy, #(ec_state+sizeof_ec)
+gpc_target_ok:
+    call sys_bytecode_run
+
+    ld a, #0xFF
+    ld (combat_pending_potion_slot), a
+    ld a, (gc_potion_slot_scratch)
+    call game_run_remove_potion
+
+    call game_draw_potion_slots
+    call game_combat_draw_target_arrow
+    call gc_erase_dead_enemies
+    call game_combat_draw_hud
+    jp game_combat_draw_topbar
 
 ;;-----------------------------------------------------------------
 ;; gc_draw_status_icon (internal)
@@ -2450,6 +2666,10 @@ grsc_have_cards:
 ;;  Modified: AF, BC, DE, HL, IX, IY
 ;;
 game_combat_play_selected::
+    ld a, (combat_pending_potion_slot)
+    cp #0xFF
+    jp nz, gc_potion_confirm
+
     ld a, (combat_hand_count)
     or a
     ret z

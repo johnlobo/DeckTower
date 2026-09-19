@@ -175,6 +175,8 @@
 .globl combat_hand
 .globl combat_hand_count
 .globl combat_hand_sel
+.globl combat_potion_focus
+.globl combat_potion_sel
 .globl game_combat_init
 .globl game_combat_init_background
 .globl game_combat_draw_background
