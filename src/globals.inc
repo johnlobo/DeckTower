@@ -245,7 +245,7 @@
 .globl _s_arrow
 .globl _s_topbar_icons_0
 .globl _s_potions_0   ;; THROWAWAY placeholder art, see game/ui.s's own comment
-.globl game_draw_potion_slots_placeholder
+.globl game_draw_potion_slots
 
 ;; game/run.s
 .globl run_gold

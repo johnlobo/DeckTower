@@ -184,7 +184,7 @@ gau_enter_combat:
                                        ;; the screen already, nothing left to
                                        ;; clear (see game/combat.s)
    call game_combat_draw_topbar
-   call game_draw_potion_slots_placeholder   ;; THROWAWAY size/position spike
+   call game_draw_potion_slots
    call game_combat_draw_actors
    call game_combat_render_hand
    call game_combat_draw_desc

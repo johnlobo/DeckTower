@@ -34,6 +34,7 @@
 .include "game/combat.h.s"      ;; S_CARDS_WIDTH/HEIGHT
 .include "game/cards_data.h.s"  ;; CARD_ID_MASK / CARD_UPGRADED_BIT / CARD_OVERLAY_FRAME
 .include "game/ui.h.s"          ;; CARDS_BANK / S_CARDS_FRAME_BYTES
+.include "game/potions_data.h.s"  ;; POTION_EMPTY
 
 ;;
 ;; Start of _DATA area
@@ -63,6 +64,9 @@ gc_draw_card_flags: .db 0   ;; gc_draw_card's own id+flag byte, stashed across
                              ;; below survives cpct_drawSprite_asm clobbering A
 gc_draw_card_dst:    .dw 0  ;; ditto for the destination address (DE gets
                              ;; clobbered by cpct_drawSprite_asm too)
+
+gdps_slot_x:      .db 0
+gdps_sprite_ptr:  .dw 0
 
 ;;
 ;; Start of _CODE area
@@ -585,12 +589,8 @@ gc_tb_draw_glyph:
     ld c, a
     ret
 
-;; POTION_SLOT_* — THROWAWAY placeholder spike (user request): 3 fixed
-;; slots in a row just below the topbar, solid-colour 12x16px icons
-;; (assets/sprites/potions.png, 8 placeholder frames) so the size/position
-;; can be judged live before the real potions design is finalized. Not
-;; wired to any real inventory yet — game_draw_potion_slots_placeholder
-;; just draws frames 0/1/2 unconditionally.
+;; POTION_SLOT_* — 3 fixed slots in a row just below the topbar,
+;; solid-colour 12x16px icons (assets/sprites/potions.png, 8 frames).
 POTION_SLOT_Y  = 20    ;; below TOPBAR_Y(8)+S_TOPBAR_ICONS_HEIGHT(8), few px gap
 POTION_SLOT_W  = 6     ;; bytes (12px)
 POTION_SLOT_GAP = 2    ;; bytes between slots
@@ -601,24 +601,53 @@ S_POTIONS_WIDTH  = 6    ;; bytes (12px, mode 0)
 S_POTIONS_HEIGHT = 16   ;; px
 
 ;;-----------------------------------------------------------------
-;; game_draw_potion_slots_placeholder
-;;   THROWAWAY — draws 3 fixed placeholder potion icons under the topbar.
+;; game_draw_potion_slots
+;;   Draws the 3 fixed potion-inventory slots from run_potions — a real
+;;   icon for a filled slot, an erased (blank) box for POTION_EMPTY.
 ;;   Modified: AF, BC, DE, HL
-game_draw_potion_slots_placeholder::
-    cpctm_screenPtr_asm de, 0xC000, POTION_SLOT_X0, POTION_SLOT_Y
-    ld hl, #(_s_potions_0+0*S_POTIONS_WIDTH*S_POTIONS_HEIGHT)
-    ld c, #S_POTIONS_WIDTH
-    ld b, #S_POTIONS_HEIGHT
-    call cpct_drawSprite_asm
+game_draw_potion_slots::
+    ld a, (run_potions+0)
+    ld b, #POTION_SLOT_X0
+    call gdps_one_slot
+    ld a, (run_potions+1)
+    ld b, #POTION_SLOT_X1
+    call gdps_one_slot
+    ld a, (run_potions+2)
+    ld b, #POTION_SLOT_X2
+    jp gdps_one_slot
 
-    cpctm_screenPtr_asm de, 0xC000, POTION_SLOT_X1, POTION_SLOT_Y
-    ld hl, #(_s_potions_0+1*S_POTIONS_WIDTH*S_POTIONS_HEIGHT)
-    ld c, #S_POTIONS_WIDTH
-    ld b, #S_POTIONS_HEIGHT
-    call cpct_drawSprite_asm
+;;-----------------------------------------------------------------
+;; gdps_one_slot (internal)
+;;   Input: A = potion id (or POTION_EMPTY), B = slot's x
+;;   Modified: AF, BC, DE, HL
+gdps_one_slot:
+    cp #POTION_EMPTY
+    jr nz, gdps_draw
+    ld c, b
+    ld b, #POTION_SLOT_Y
+    ld d, #S_POTIONS_HEIGHT
+    ld e, #S_POTIONS_WIDTH
+    jp gc_erase_row
+gdps_draw:
+    push af
+    ld a, b
+    ld (gdps_slot_x), a
+    pop af
+    ld h, a
+    ld e, #(S_POTIONS_WIDTH*S_POTIONS_HEIGHT)
+    call sys_util_h_times_e      ;; hl = potion_id * frame_bytes
+    ld de, #_s_potions_0
+    add hl, de                   ;; hl = sprite pointer for this frame
+    ld (gdps_sprite_ptr), hl
 
-    cpctm_screenPtr_asm de, 0xC000, POTION_SLOT_X2, POTION_SLOT_Y
-    ld hl, #(_s_potions_0+2*S_POTIONS_WIDTH*S_POTIONS_HEIGHT)
+    ld a, (gdps_slot_x)
+    ld c, a
+    ld b, #POTION_SLOT_Y
+    ld de, #0xC000
+    call cpct_getScreenPtr_asm
+    ex de, hl                    ;; de = screen dest
+
+    ld hl, (gdps_sprite_ptr)
     ld c, #S_POTIONS_WIDTH
     ld b, #S_POTIONS_HEIGHT
     jp cpct_drawSprite_asm
