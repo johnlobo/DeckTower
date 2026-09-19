@@ -258,6 +258,11 @@
 .globl game_run_add_card
 .globl game_run_remove_card
 
+;; game/potions_data.s
+.globl gc_potion_name
+.globl gc_potion_out_of_combat
+.globl gc_potion_bytecode
+
 ;; game/enemies_data.s
 .globl gc_enemy_life
 .globl gc_enemy_pattern_len
