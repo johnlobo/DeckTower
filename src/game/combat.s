@@ -1293,6 +1293,8 @@ game_combat_cancel_targeting::
     ret z
     xor a
     ld (combat_targeting), a
+    ld a, #0xFF
+    ld (combat_pending_potion_slot), a
     jp game_combat_draw_target_arrow
 
 gc_abandon_s: .asciz "ABANDON COMBAT? Y/N"
@@ -1940,12 +1942,19 @@ gpru_right:
     ld hl, #Key_CursorRight
     call cpct_isKeyPressed_asm
     or a
-    jr z, gpru_space
+    jr z, gpru_esc
     ld a, (combat_potion_sel)
     cp #(POTION_INVENTORY_MAX-1)
     jp z, gpru_locked
     inc a
     ld (combat_potion_sel), a
+    jp gpru_locked
+gpru_esc:
+    ld hl, #Key_Esc
+    call cpct_isKeyPressed_asm
+    or a
+    jr z, gpru_space
+    call game_combat_esc_pressed
     jp gpru_locked
 gpru_space:
     ld hl, #Key_Space
@@ -1980,6 +1989,8 @@ gpru_space:
 
     ld a, (gc_potion_slot_scratch)
     ld (combat_pending_potion_slot), a
+    ld a, #COMBAT_POTION_FOCUS_HAND
+    ld (combat_potion_focus), a
     ld a, #1
     ld (combat_targeting), a
     call game_combat_draw_target_arrow
@@ -2068,7 +2079,8 @@ gpc_target_ok:
     call game_combat_draw_target_arrow
     call gc_erase_dead_enemies
     call game_combat_draw_hud
-    jp game_combat_draw_topbar
+    call game_combat_draw_topbar
+    jp gc_check_end
 
 ;;-----------------------------------------------------------------
 ;; gc_draw_status_icon (internal)
