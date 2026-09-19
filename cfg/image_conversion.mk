@@ -81,6 +81,11 @@ $(eval $(call IMG2SP, CONVERT         , assets/sprites/font_chars_0.png , 4, 459
 $(eval $(call IMG2SP, CONVERT         , assets/sprites/small_numbers.png , 4, 5, s_small_numbers, ,))
 $(eval $(call IMG2SP, CONVERT         , assets/sprites/arrow.png , 14, 17, s_arrow, ,))
 $(eval $(call IMG2SP, CONVERT         , assets/sprites/topbar_icons.png , 6, 8, s_topbar_icons, ,))
+## potions.png: THROWAWAY placeholder (8 solid-colour 12x16px frames) for a
+## live size/position spike, per user request — not the real art yet.
+## Small enough (768B mode0) to stay resident C-array like topbar_icons,
+## no banking needed even for the real art unless it grows a lot.
+$(eval $(call IMG2SP, CONVERT         , assets/sprites/potions.png , 12, 16, s_potions, ,))
 ## SET_OUTPUT bin below applies to cards/nodes/player/small_icons/enemies too
 ## (all 5 are seeded into 128K banks by src/sys/loader.s at boot, not ZX7B-
 ## packed — see sl_payload_table), not just rest/market. rest.png / market.png

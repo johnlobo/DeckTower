@@ -145,11 +145,7 @@ chest_draw_result:
     jr cdr_hint
 
 cdr_card:
-    ld b, #CHEST_CARD_Y
-    ld c, #CHEST_CARD_X
-    ld de, #0xC000
-    call cpct_getScreenPtr_asm
-    ex de, hl
+    cpctm_screenPtr_asm de, 0xC000, CHEST_CARD_X, CHEST_CARD_Y
     ld a, (chest_card_id)
     call gc_draw_card
 

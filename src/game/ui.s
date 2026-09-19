@@ -585,6 +585,44 @@ gc_tb_draw_glyph:
     ld c, a
     ret
 
+;; POTION_SLOT_* — THROWAWAY placeholder spike (user request): 3 fixed
+;; slots in a row just below the topbar, solid-colour 12x16px icons
+;; (assets/sprites/potions.png, 8 placeholder frames) so the size/position
+;; can be judged live before the real potions design is finalized. Not
+;; wired to any real inventory yet — game_draw_potion_slots_placeholder
+;; just draws frames 0/1/2 unconditionally.
+POTION_SLOT_Y  = 20    ;; below TOPBAR_Y(8)+S_TOPBAR_ICONS_HEIGHT(8), few px gap
+POTION_SLOT_W  = 6     ;; bytes (12px)
+POTION_SLOT_GAP = 2    ;; bytes between slots
+POTION_SLOT_X0 = 2
+POTION_SLOT_X1 = POTION_SLOT_X0+POTION_SLOT_W+POTION_SLOT_GAP
+POTION_SLOT_X2 = POTION_SLOT_X1+POTION_SLOT_W+POTION_SLOT_GAP
+S_POTIONS_WIDTH  = 6    ;; bytes (12px, mode 0)
+S_POTIONS_HEIGHT = 16   ;; px
+
+;;-----------------------------------------------------------------
+;; game_draw_potion_slots_placeholder
+;;   THROWAWAY — draws 3 fixed placeholder potion icons under the topbar.
+;;   Modified: AF, BC, DE, HL
+game_draw_potion_slots_placeholder::
+    cpctm_screenPtr_asm de, 0xC000, POTION_SLOT_X0, POTION_SLOT_Y
+    ld hl, #(_s_potions_0+0*S_POTIONS_WIDTH*S_POTIONS_HEIGHT)
+    ld c, #S_POTIONS_WIDTH
+    ld b, #S_POTIONS_HEIGHT
+    call cpct_drawSprite_asm
+
+    cpctm_screenPtr_asm de, 0xC000, POTION_SLOT_X1, POTION_SLOT_Y
+    ld hl, #(_s_potions_0+1*S_POTIONS_WIDTH*S_POTIONS_HEIGHT)
+    ld c, #S_POTIONS_WIDTH
+    ld b, #S_POTIONS_HEIGHT
+    call cpct_drawSprite_asm
+
+    cpctm_screenPtr_asm de, 0xC000, POTION_SLOT_X2, POTION_SLOT_Y
+    ld hl, #(_s_potions_0+2*S_POTIONS_WIDTH*S_POTIONS_HEIGHT)
+    ld c, #S_POTIONS_WIDTH
+    ld b, #S_POTIONS_HEIGHT
+    jp cpct_drawSprite_asm
+
 ;;-----------------------------------------------------------------
 ;; game_draw_generic_background
 ;;   Draws the shared node-screen background (assets/maps/generic.tmx) over
@@ -623,13 +661,10 @@ game_draw_generic_background::
 ;;-----------------------------------------------------------------
 game_draw_band_background::
     call gc_set_tilemap_band
-    ld b, #BAND_Y
-    ld c, #BAND_X
-    ld de, #0xC000
-    call cpct_getScreenPtr_asm      ;; hl = screen addr -- drawTilemap4x8_
-                                     ;; ag_asm wants its dest in HL, NOT DE
-                                     ;; (unlike cpct_drawSprite_asm/sys_
-                                     ;; text_draw_string's DE convention)
+    cpctm_screenPtr_asm hl, 0xC000, BAND_X, BAND_Y   ;; drawTilemap4x8_ag_asm
+                                     ;; wants its dest in HL, NOT DE (unlike
+                                     ;; cpct_drawSprite_asm/sys_text_draw_
+                                     ;; string's DE convention)
     ld de, #_g_band_tilemap
     jp cpct_etm_drawTilemap4x8_ag_asm
 

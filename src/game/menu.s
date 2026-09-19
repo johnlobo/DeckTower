@@ -316,56 +316,32 @@ menu_draw_help:
     ld c, #10       ;; sys/text.s swap-colour index 10 = Sky Blue
     call sys_text_draw_string
 
-    ld b, #MENU_HELP_LINE_Y0
-    ld c, #MENU_HELP_X
-    ld de, #0xC000
-    call cpct_getScreenPtr_asm
-    ex de, hl
+    cpctm_screenPtr_asm de, 0xC000, MENU_HELP_X, MENU_HELP_LINE_Y0
     ld hl, #menu_s_help1
     ld c, #0
     call sys_text_draw_string
 
-    ld b, #(MENU_HELP_LINE_Y0+MENU_HELP_LINE_SPACING)
-    ld c, #MENU_HELP_X
-    ld de, #0xC000
-    call cpct_getScreenPtr_asm
-    ex de, hl
+    cpctm_screenPtr_asm de, 0xC000, MENU_HELP_X, (MENU_HELP_LINE_Y0+MENU_HELP_LINE_SPACING)
     ld hl, #menu_s_help2
     ld c, #0
     call sys_text_draw_string
 
-    ld b, #(MENU_HELP_LINE_Y0+MENU_HELP_LINE_SPACING*2)
-    ld c, #MENU_HELP_X
-    ld de, #0xC000
-    call cpct_getScreenPtr_asm
-    ex de, hl
+    cpctm_screenPtr_asm de, 0xC000, MENU_HELP_X, (MENU_HELP_LINE_Y0+MENU_HELP_LINE_SPACING*2)
     ld hl, #menu_s_help3
     ld c, #0
     call sys_text_draw_string
 
-    ld b, #(MENU_HELP_LINE_Y0+MENU_HELP_LINE_SPACING*3)
-    ld c, #MENU_HELP_X
-    ld de, #0xC000
-    call cpct_getScreenPtr_asm
-    ex de, hl
+    cpctm_screenPtr_asm de, 0xC000, MENU_HELP_X, (MENU_HELP_LINE_Y0+MENU_HELP_LINE_SPACING*3)
     ld hl, #menu_s_help4
     ld c, #0
     call sys_text_draw_string
 
-    ld b, #(MENU_HELP_LINE_Y0+MENU_HELP_LINE_SPACING*4)
-    ld c, #MENU_HELP_X
-    ld de, #0xC000
-    call cpct_getScreenPtr_asm
-    ex de, hl
+    cpctm_screenPtr_asm de, 0xC000, MENU_HELP_X, (MENU_HELP_LINE_Y0+MENU_HELP_LINE_SPACING*4)
     ld hl, #menu_s_help5
     ld c, #0
     call sys_text_draw_string
 
-    ld b, #(MENU_HELP_LINE_Y0+MENU_HELP_LINE_SPACING*6)
-    ld c, #MENU_HELP_X
-    ld de, #0xC000
-    call cpct_getScreenPtr_asm
-    ex de, hl
+    cpctm_screenPtr_asm de, 0xC000, MENU_HELP_X, (MENU_HELP_LINE_Y0+MENU_HELP_LINE_SPACING*6)
     ld hl, #menu_s_help6
     ld c, #0
     jp sys_text_draw_string
@@ -471,11 +447,7 @@ menu_draw_page_label:
     call gc_num2asc
     xor a
     ld (de), a
-    ld b, #MENU_PICK_PAGE_LABEL_Y
-    ld c, #MENU_PICK_PAGE_LABEL_X
-    ld de, #0xC000
-    call cpct_getScreenPtr_asm
-    ex de, hl
+    cpctm_screenPtr_asm de, 0xC000, MENU_PICK_PAGE_LABEL_X, MENU_PICK_PAGE_LABEL_Y
     ld hl, #menu_buf
     ld c, #0
     jp sys_text_draw_string
@@ -587,11 +559,7 @@ mdp_no_label:
     call menu_pick_draw_box
     call menu_pick_draw_desc
 
-    ld b, #MENU_PICK_HINT_Y
-    ld c, #2
-    ld de, #0xC000
-    call cpct_getScreenPtr_asm
-    ex de, hl
+    cpctm_screenPtr_asm de, 0xC000, 2, MENU_PICK_HINT_Y
     ld hl, #menu_s_hint_deck
     ld c, #0
     jp sys_text_draw_string

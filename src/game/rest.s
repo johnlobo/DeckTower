@@ -182,31 +182,19 @@ rest_draw_choice:
     ld de, #(S_REST_WIDTH * S_REST_HEIGHT * 2)
     call sys_compression_unpack
 
-    ld b, #REST_OPTION_IMG_Y
-    ld c, #REST_OPTION_IMG_X0
-    ld de, #0xC000
-    call cpct_getScreenPtr_asm
-    ex de, hl
+    cpctm_screenPtr_asm de, 0xC000, REST_OPTION_IMG_X0, REST_OPTION_IMG_Y
     ld hl, #_scratch_buf                                    ;; frame 0
     ld c, #S_REST_WIDTH
     ld b, #S_REST_HEIGHT
     call cpct_drawSprite_asm
 
-    ld b, #REST_OPTION_IMG_Y
-    ld c, #REST_OPTION_IMG_X1
-    ld de, #0xC000
-    call cpct_getScreenPtr_asm
-    ex de, hl
+    cpctm_screenPtr_asm de, 0xC000, REST_OPTION_IMG_X1, REST_OPTION_IMG_Y
     ld hl, #_scratch_buf + (S_REST_WIDTH * S_REST_HEIGHT)   ;; frame 1
     ld c, #S_REST_WIDTH
     ld b, #S_REST_HEIGHT
     call cpct_drawSprite_asm
 
-    ld b, #REST_HINT_Y
-    ld c, #REST_HINT_X
-    ld de, #0xC000
-    call cpct_getScreenPtr_asm
-    ex de, hl
+    cpctm_screenPtr_asm de, 0xC000, REST_HINT_X, REST_HINT_Y
     ld hl, #rest_s_hint_choice
     ld c, #0
     call sys_text_draw_string
@@ -422,11 +410,7 @@ rest_draw_page_label:
     call gc_num2asc
     xor a
     ld (de), a
-    ld b, #REST_PICK_PAGE_LABEL_Y
-    ld c, #REST_PICK_PAGE_LABEL_X
-    ld de, #0xC000
-    call cpct_getScreenPtr_asm
-    ex de, hl
+    cpctm_screenPtr_asm de, 0xC000, REST_PICK_PAGE_LABEL_X, REST_PICK_PAGE_LABEL_Y
     ld hl, #rest_buf
     ld c, #0
     jp sys_text_draw_string
@@ -576,11 +560,7 @@ rdp_no_label:
     call rest_pick_draw_box
     call rest_pick_draw_desc
 
-    ld b, #REST_PICK_HINT_Y
-    ld c, #2
-    ld de, #0xC000
-    call cpct_getScreenPtr_asm
-    ex de, hl
+    cpctm_screenPtr_asm de, 0xC000, 2, REST_PICK_HINT_Y
     ld hl, #rest_s_hint_picker
     ld c, #0
     jp sys_text_draw_string
@@ -740,11 +720,7 @@ rest_draw_confirm:
     ld a, (hl)
     and #CARD_ID_MASK
     ld (rest_confirm_card_id), a
-    ld b, #REST_CARD_Y
-    ld c, #REST_CONFIRM_X0
-    ld de, #0xC000
-    call cpct_getScreenPtr_asm
-    ex de, hl
+    cpctm_screenPtr_asm de, 0xC000, REST_CONFIRM_X0, REST_CARD_Y
     ld a, (rest_confirm_card_id)
     call gc_draw_card
     ld a, #REST_CONFIRM_X0
@@ -753,30 +729,18 @@ rest_draw_confirm:
     ld a, (rest_confirm_card_id)
     or #CARD_UPGRADED_BIT
     ld (rest_confirm_card_id), a
-    ld b, #REST_CARD_Y
-    ld c, #REST_CONFIRM_X1
-    ld de, #0xC000
-    call cpct_getScreenPtr_asm
-    ex de, hl
+    cpctm_screenPtr_asm de, 0xC000, REST_CONFIRM_X1, REST_CARD_Y
     ld a, (rest_confirm_card_id)
     call gc_draw_card
     ld a, #REST_CONFIRM_X1
     call rest_draw_confirm_cost
 
-    ld b, #REST_CONFIRM_LABEL_Y
-    ld c, #REST_CONFIRM_X0
-    ld de, #0xC000
-    call cpct_getScreenPtr_asm
-    ex de, hl
+    cpctm_screenPtr_asm de, 0xC000, REST_CONFIRM_X0, REST_CONFIRM_LABEL_Y
     ld hl, #rest_s_normal_label
     ld c, #0
     call sys_text_draw_string
 
-    ld b, #REST_CONFIRM_LABEL_Y
-    ld c, #REST_CONFIRM_X1
-    ld de, #0xC000
-    call cpct_getScreenPtr_asm
-    ex de, hl
+    cpctm_screenPtr_asm de, 0xC000, REST_CONFIRM_X1, REST_CONFIRM_LABEL_Y
     ld hl, #rest_s_upgraded_label
     ld c, #8                        ;; Bright Yellow, matches the upgrade overlay
     call sys_text_draw_string
@@ -797,11 +761,7 @@ rest_draw_confirm:
     ld c, #2
     call gc_draw_card_desc
 
-    ld b, #REST_HINT_Y
-    ld c, #REST_HINT_X
-    ld de, #0xC000
-    call cpct_getScreenPtr_asm
-    ex de, hl
+    cpctm_screenPtr_asm de, 0xC000, REST_HINT_X, REST_HINT_Y
     ld hl, #rest_s_hint_confirm
     ld c, #0
     jp sys_text_draw_string
@@ -853,8 +813,8 @@ rest_draw_result:
                                       ;; per user direction
     call game_combat_draw_topbar
 
-    ;; Message line ("HEALED n HP" / "CARD UPGRADED!" / "DECK FULLY
-    ;; UPGRADED"), centred horizontally, + a heart after it. Draw and
+    ;; Message line ("LIFE: before -> after" for HEAL / "CARD UPGRADED!" /
+    ;; "DECK FULLY UPGRADED"), centred horizontally, + a heart after it. Draw and
     ;; measure THIS before touching rest_buf below — the HEAL path points
     ;; rest_msg_ptr AT rest_buf itself (ruc_do_heal), so building the life
     ;; string first would silently corrupt the message it's still reading.
@@ -885,19 +845,15 @@ rest_draw_result:
     call rest_draw_heart_icon
 
     ;; Arrow between the two lines, centred in the gap and on screen.
-    ld b, #REST_RESULT_ARROW_Y
-    ld c, #REST_RESULT_ARROW_X
-    ld de, #0xC000
-    call cpct_getScreenPtr_asm
-    ex de, hl
+    cpctm_screenPtr_asm de, 0xC000, REST_RESULT_ARROW_X, REST_RESULT_ARROW_Y
     ld hl, #_s_arrow
     ld c, #S_ARROW_WIDTH
     ld b, #S_ARROW_HEIGHT
     call cpct_drawSprite_asm
 
     ;; Life line, centred horizontally (same as the message above), + a
-    ;; heart. Y unchanged (REST_LIFE_Y) — only the message was asked to
-    ;; move up.
+    ;; heart. Y unchanged (REST_RESULT_LIFE_Y) — only the message was asked
+    ;; to move up. Own constant, not CHOICE's REST_LIFE_Y — see its comment.
     call rest_build_life_str
     ld hl, #rest_buf
     call sys_text_str_length
@@ -909,7 +865,7 @@ rest_draw_result:
     srl a
     ld (rest_result_x), a
     ld c, a
-    ld b, #REST_LIFE_Y
+    ld b, #REST_RESULT_LIFE_Y
     ld de, #0xC000
     call cpct_getScreenPtr_asm
     ex de, hl
@@ -922,17 +878,13 @@ rest_draw_result:
     add a, (hl)
     inc a
     ld c, a
-    ld b, #REST_LIFE_Y
+    ld b, #REST_RESULT_LIFE_Y
     call rest_draw_heart_icon
 
     ;; "PRESS ANY KEY" moved to the bottom hint line, like the CHOICE
     ;; screen's own tip (REST_HINT_Y/REST_HINT_X), per user direction —
     ;; was fixed 18px below the message line.
-    ld b, #REST_HINT_Y
-    ld c, #REST_HINT_X
-    ld de, #0xC000
-    call cpct_getScreenPtr_asm
-    ex de, hl
+    cpctm_screenPtr_asm de, 0xC000, REST_HINT_X, REST_HINT_Y
     ld hl, #rest_s_press_key
     ld c, #0
     jp sys_text_draw_string
@@ -940,7 +892,10 @@ rest_draw_result:
 ;;-----------------------------------------------------------------
 ;; rest_do_heal (internal)
 ;;   Heals pc_state+pc_life by max_life*REST_HEAL_NUM/REST_HEAL_DEN
-;;   (clamped to max_life), and builds "HEALED n HP" into rest_buf.
+;;   (clamped to max_life), and builds "LIFE: before -> after" into
+;;   rest_buf (rest_s_life_prefix + rest_s_life_arrow, not the "/max_life"
+;;   format rest_build_life_str uses elsewhere — this one shows the change,
+;;   not the current/max ratio).
 ;;   Modified: AF, BC, DE, HL
 rest_do_heal:
     ld a, (pc_state+pc_life)

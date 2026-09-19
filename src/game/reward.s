@@ -189,13 +189,9 @@ game_reward_draw_all:
     add a, #6                       ;; + the text's own x start
     ld (grd_gold_icon_x), a
 
-    ld b, #REWARD_GOLD_Y
-    ld c, #6                        ;; was 2, +4 bytes (8px) per user
-                                     ;; direction — clears the generic
-                                     ;; background's left border column
-    ld de, #0xC000
-    call cpct_getScreenPtr_asm
-    ex de, hl
+    cpctm_screenPtr_asm de, 0xC000, 6, REWARD_GOLD_Y   ;; x was 2, +4 bytes
+                                     ;; (8px) per user direction — clears the
+                                     ;; generic background's left border column
     ld hl, #reward_buf
     ld c, #2                        ;; orange, matches the combat energy line
     call sys_text_draw_string
@@ -250,40 +246,25 @@ game_reward_draw_all:
     ld de, #(S_MARKET_WIDTH * S_MARKET_HEIGHT * 2)
     call sys_compression_unpack
 
-    ld b, #REWARD_SKIP_IMG_Y
-    ld c, #REWARD_SKIP_IMG_X
-    ld de, #0xC000
-    call cpct_getScreenPtr_asm
-    ex de, hl
+    cpctm_screenPtr_asm de, 0xC000, REWARD_SKIP_IMG_X, REWARD_SKIP_IMG_Y
     ld hl, #_scratch_buf
     ld c, #S_MARKET_WIDTH
     ld b, #S_MARKET_HEIGHT
     call cpct_drawSprite_asm
 
-    ld b, #REWARD_CARD_Y
-    ld c, #(REWARD_SKIP_IMG_X+(S_MARKET_WIDTH-8)/2)  ;; centred under the
-                                     ;; icon: skip_img_x + (S_MARKET_WIDTH -
-                                     ;; skip_text_width(4 chars * FONT_
-                                     ;; WIDTH(2) = 8))/2 -- symbolic now
-                                     ;; (was a baked-in "+4", stale the
-                                     ;; moment market.png's width changed).
-                                     ;; Was the other way round (icon centred
-                                     ;; under a fixed text x) — per user
-                                     ;; direction, now the text centres
-                                     ;; under the fixed icon instead.
-    ld de, #0xC000
-    call cpct_getScreenPtr_asm
-    ex de, hl
+    ;; centred under the icon: skip_img_x + (S_MARKET_WIDTH - skip_text_
+    ;; width(4 chars * FONT_WIDTH(2) = 8))/2 -- symbolic now (was a baked-in
+    ;; "+4", stale the moment market.png's width changed). Was the other way
+    ;; round (icon centred under a fixed text x) — per user direction, now
+    ;; the text centres under the fixed icon instead.
+    cpctm_screenPtr_asm de, 0xC000, (REWARD_SKIP_IMG_X+(S_MARKET_WIDTH-8)/2), REWARD_CARD_Y
     ld hl, #reward_s_skip
     ld c, #0
     call sys_text_draw_string
 
-    ld b, #REWARD_HINT_Y
-    ld c, #5                        ;; was 2, then 6 (+4 bytes); now -1
-                                     ;; byte (2px) per user direction
-    ld de, #0xC000
-    call cpct_getScreenPtr_asm
-    ex de, hl
+    cpctm_screenPtr_asm de, 0xC000, 5, REWARD_HINT_Y   ;; x was 2, then 6
+                                     ;; (+4 bytes); now -1 byte (2px) per
+                                     ;; user direction
     ld hl, #reward_s_hint
     ld c, #0
     call sys_text_draw_string
@@ -422,12 +403,8 @@ game_reward_draw_desc::
     ld a, (reward_sel)
     cp #3
     jr nz, grdd_card
-    ld b, #REWARD_DESC_Y
-    ld c, #6                        ;; was 2, +4 bytes (8px) per user
-                                     ;; direction
-    ld de, #0xC000
-    call cpct_getScreenPtr_asm
-    ex de, hl
+    cpctm_screenPtr_asm de, 0xC000, 6, REWARD_DESC_Y   ;; x was 2, +4 bytes
+                                     ;; (8px) per user direction
     ld hl, #reward_s_skip_desc
     ld c, #0
     jp sys_text_draw_string

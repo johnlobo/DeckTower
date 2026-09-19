@@ -994,11 +994,7 @@ gcde_units_only:
 ;;  See combat.h.s.
 ;;
 game_combat_draw_actors::
-    ld b, #PLAYER_Y
-    ld c, #PLAYER_X
-    ld de, #0xC000
-    call cpct_getScreenPtr_asm
-    ex de, hl                     ;; DE = screen dest
+    cpctm_screenPtr_asm de, 0xC000, PLAYER_X, PLAYER_Y   ;; DE = screen dest
 
     ;; player frame 0 art lives in extra-RAM PLAYER_BANK — copy it into the
     ;; resident _player_buf first. sys_mem_copy_from_bank clobbers DE, so
@@ -1736,11 +1732,7 @@ gc_show_end_banner:
     ld a, l
     ld (gc_over_border_pattern), a
 
-    ld b, #GC_OVER_BOX_Y
-    ld c, #GC_OVER_BOX_X
-    ld de, #0xC000
-    call cpct_getScreenPtr_asm
-    ex de, hl
+    cpctm_screenPtr_asm de, 0xC000, GC_OVER_BOX_X, GC_OVER_BOX_Y
     ld c, #GC_OVER_BOX_W
     ld b, #(GC_OVER_BOX_H+1)   ;; +1: sys_render_draw_box's own "inc b" puts
                                 ;; its border one row past the given height
@@ -1748,11 +1740,7 @@ gc_show_end_banner:
     ld a, (gc_over_fill_pattern)
     call cpct_drawSolidBox_asm
 
-    ld b, #GC_OVER_BOX_Y
-    ld c, #GC_OVER_BOX_X
-    ld de, #0xC000
-    call cpct_getScreenPtr_asm
-    ex de, hl
+    cpctm_screenPtr_asm de, 0xC000, GC_OVER_BOX_X, GC_OVER_BOX_Y
     ld c, #GC_OVER_BOX_W
     ld b, #GC_OVER_BOX_H
     ld a, (gc_over_border_pattern)
@@ -3383,11 +3371,7 @@ game_combat_draw_piles::
     call gc_num2asc
     xor a
     ld (de), a
-    ld b, #COMBAT_PILES_Y
-    ld c, #4
-    ld de, #0xC000
-    call cpct_getScreenPtr_asm
-    ex de, hl
+    cpctm_screenPtr_asm de, 0xC000, 4, COMBAT_PILES_Y
     ld hl, #gc_hud_buf
     ld c, #0
     call sys_text_draw_string
@@ -3404,11 +3388,7 @@ game_combat_draw_piles::
     call gc_num2asc
     xor a
     ld (de), a
-    ld b, #COMBAT_PILES_Y
-    ld c, #22
-    ld de, #0xC000
-    call cpct_getScreenPtr_asm
-    ex de, hl
+    cpctm_screenPtr_asm de, 0xC000, 22, COMBAT_PILES_Y
     ld hl, #gc_hud_buf
     ld c, #0
     call sys_text_draw_string
@@ -3425,11 +3405,7 @@ game_combat_draw_piles::
     call gc_num2asc
     xor a
     ld (de), a
-    ld b, #COMBAT_PILES_Y
-    ld c, #40
-    ld de, #0xC000
-    call cpct_getScreenPtr_asm
-    ex de, hl
+    cpctm_screenPtr_asm de, 0xC000, 40, COMBAT_PILES_Y
     ld hl, #gc_hud_buf
     ld c, #0
     call sys_text_draw_string
@@ -3454,11 +3430,7 @@ game_combat_draw_piles::
     call gc_num2asc
     xor a
     ld (de), a
-    ld b, #COMBAT_PILES_Y
-    ld c, #57
-    ld de, #0xC000
-    call cpct_getScreenPtr_asm
-    ex de, hl
+    cpctm_screenPtr_asm de, 0xC000, 57, COMBAT_PILES_Y
     ld hl, #gc_hud_buf
     ld c, #2                          ;; colour index 2 = orange (sys/text.s's
                                        ;; _swapColors — unverified for this

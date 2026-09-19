@@ -423,21 +423,13 @@ mkt_draw_row2:
     ld de, #(S_MARKET_WIDTH * S_MARKET_HEIGHT * 2)
     call sys_compression_unpack
 
-    ld b, #MARKET_OPTION_IMG_Y
-    ld c, #MARKET_OPTION_IMG_X0
-    ld de, #0xC000
-    call cpct_getScreenPtr_asm
-    ex de, hl
+    cpctm_screenPtr_asm de, 0xC000, MARKET_OPTION_IMG_X0, MARKET_OPTION_IMG_Y
     ld hl, #_scratch_buf + (S_MARKET_WIDTH * S_MARKET_HEIGHT)   ;; frame 1
     ld c, #S_MARKET_WIDTH
     ld b, #S_MARKET_HEIGHT
     call cpct_drawSprite_asm
 
-    ld b, #MARKET_OPTION_IMG_Y
-    ld c, #MARKET_OPTION_IMG_X1
-    ld de, #0xC000
-    call cpct_getScreenPtr_asm
-    ex de, hl
+    cpctm_screenPtr_asm de, 0xC000, MARKET_OPTION_IMG_X1, MARKET_OPTION_IMG_Y
     ld hl, #_scratch_buf                                        ;; frame 0
     ld c, #S_MARKET_WIDTH
     ld b, #S_MARKET_HEIGHT
@@ -574,12 +566,8 @@ mkt_show_msg:
                                      ;; "NOT ENOUGH GOLD"'s own 16 chars.
                                      ;; Was c=0 e=80 (whole screen row)
     call gc_erase_row
-    ld b, #MARKET_MSG_Y
-    ld c, #MARKET_CARD_X0           ;; must match the erase above and
-                                     ;; desc's own x
-    ld de, #0xC000
-    call cpct_getScreenPtr_asm
-    ex de, hl
+    cpctm_screenPtr_asm de, 0xC000, MARKET_CARD_X0, MARKET_MSG_Y   ;; must
+                                     ;; match the erase above and desc's own x
     ld hl, (mkt_msg_ptr)
     ld c, #0
     jp sys_text_draw_string
@@ -588,13 +576,10 @@ mkt_show_msg:
 ;; mkt_draw_hint (internal)
 ;;   Modified: AF, BC, DE, HL
 mkt_draw_hint:
-    ld b, #MARKET_HINT_Y
-    ld c, #4                        ;; was 2, +2 bytes (4px) per user
-                                     ;; direction (MARKET_HINT_Y itself
-                                     ;; also -2px, see market.h.s)
-    ld de, #0xC000
-    call cpct_getScreenPtr_asm
-    ex de, hl
+    cpctm_screenPtr_asm de, 0xC000, 4, MARKET_HINT_Y   ;; x was 2, +2 bytes
+                                     ;; (4px) per user direction
+                                     ;; (MARKET_HINT_Y itself also -2px, see
+                                     ;; market.h.s)
     ld hl, #mkt_s_hint_browse
     ld c, #0
     jp sys_text_draw_string
@@ -993,11 +978,7 @@ mkt_draw_page_label:
     call gc_num2asc
     xor a
     ld (de), a
-    ld b, #MARKET_PICK_PAGE_LABEL_Y
-    ld c, #MARKET_PICK_PAGE_LABEL_X
-    ld de, #0xC000
-    call cpct_getScreenPtr_asm
-    ex de, hl
+    cpctm_screenPtr_asm de, 0xC000, MARKET_PICK_PAGE_LABEL_X, MARKET_PICK_PAGE_LABEL_Y
     ld hl, #mkt_page_buf
     ld c, #0
     jp sys_text_draw_string
@@ -1095,11 +1076,7 @@ mdp_no_label:
     call mkt_pick_draw_box
     call mkt_pick_draw_desc
 
-    ld b, #MARKET_PICK_HINT_Y
-    ld c, #2
-    ld de, #0xC000
-    call cpct_getScreenPtr_asm
-    ex de, hl
+    cpctm_screenPtr_asm de, 0xC000, 2, MARKET_PICK_HINT_Y
     ld hl, #mkt_s_hint_picker
     ld c, #0
     jp sys_text_draw_string

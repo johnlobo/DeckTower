@@ -14,7 +14,7 @@
 
 .area _DATA
 
-_game_version_string: .asciz " DECKTOWER V.255"
+_game_version_string: .asciz " DECKTOWER V.260"
 
 ;; 0=map, 1=combat, 2=reward, 4=rest, 5=event, 6=chest, 7=market,
 ;; APP_STATE_MENU(8)=main menu (game/menu.h.s). Debounced separately from
@@ -184,6 +184,7 @@ gau_enter_combat:
                                        ;; the screen already, nothing left to
                                        ;; clear (see game/combat.s)
    call game_combat_draw_topbar
+   call game_draw_potion_slots_placeholder   ;; THROWAWAY size/position spike
    call game_combat_draw_actors
    call game_combat_render_hand
    call game_combat_draw_desc
@@ -341,11 +342,7 @@ gabp_wait:
 ;;  Modified: AF, BC, DE, HL, IX, IY
 ;;
 game_app_draw_version:
-   ld b, #2                        ;; y px, near the top of the screen
-   ld c, #0                        ;; x bytes
-   ld de, #0xC000
-   call cpct_getScreenPtr_asm      ;; hl = addr
-   ex de, hl                       ;; de = video address (sys_text_draw_string wants it in de)
+   cpctm_screenPtr_asm de, 0xC000, 0, 2   ;; x=0 bytes, y=2 px, near the top
    ld hl, #_game_version_string
    ld c, #0                        ;; colour index into _swapColors (0 = bright white slot)
    call sys_text_draw_string

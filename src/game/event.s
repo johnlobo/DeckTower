@@ -187,15 +187,8 @@ event_draw_choice:
     call sys_text_draw_string
 
     ld hl, #event_desc_table
-    call event_table_lookup
-    ex de, hl
-    ld b, #EVENT_DESC_Y
-    ld c, #2
-    push de
-    ld de, #0xC000
-    call cpct_getScreenPtr_asm
-    ex de, hl
-    pop hl
+    call event_table_lookup        ;; hl = string ptr
+    cpctm_screenPtr_asm de, 0xC000, 2, EVENT_DESC_Y
     ld c, #0
     call sys_text_draw_string
 
@@ -227,11 +220,7 @@ event_draw_choice:
     ld c, #0
     call sys_text_draw_string
 
-    ld b, #EVENT_HINT_Y
-    ld c, #2
-    ld de, #0xC000
-    call cpct_getScreenPtr_asm
-    ex de, hl
+    cpctm_screenPtr_asm de, 0xC000, 2, EVENT_HINT_Y
     ld hl, #event_s_hint
     ld c, #0
     call sys_text_draw_string
@@ -278,20 +267,12 @@ edsa_have_x:
 event_draw_result:
     call game_draw_generic_background
     call game_combat_draw_topbar
-    ld b, #EVENT_RESULT_Y
-    ld c, #2
-    ld de, #0xC000
-    call cpct_getScreenPtr_asm
-    ex de, hl
+    cpctm_screenPtr_asm de, 0xC000, 2, EVENT_RESULT_Y
     ld hl, (event_msg_ptr)
     ld c, #0
     call sys_text_draw_string
 
-    ld b, #(EVENT_RESULT_Y+18)
-    ld c, #2
-    ld de, #0xC000
-    call cpct_getScreenPtr_asm
-    ex de, hl
+    cpctm_screenPtr_asm de, 0xC000, 2, (EVENT_RESULT_Y+18)
     ld hl, #event_s_press_key
     ld c, #0
     jp sys_text_draw_string
