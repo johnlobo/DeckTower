@@ -208,7 +208,7 @@ grap_found:
 ;;  shifted like a removed card — the other two slots don't move).
 ;;  Input:  A = index into run_potions (0..POTION_INVENTORY_MAX-1)
 ;;  Output: -
-;;  Modified: AF, HL
+;;  Modified: AF, BC, HL
 ;;
 game_run_remove_potion::
     ld (grrp_idx), a
@@ -217,7 +217,6 @@ game_run_remove_potion::
     or a
     jr z, grrp_at
     ld b, a
-    ld a, #POTION_EMPTY   ;; harmless reuse of a as loop-index-free advance
 grrp_advance:
     inc hl
     djnz grrp_advance
