@@ -97,6 +97,8 @@ sys_bytecode_step::
     jp z, sbs_exhaust
     cp #OP_STEAL_GOLD
     jp z, sbs_steal_gold
+    cp #OP_HEAL
+    jp z, sbs_heal_value
 sbs_is_end:
     scf
     ret
@@ -286,6 +288,23 @@ sbs_heal:
     jr nc, sbh_ok                 ;; max_life >= candidate: keep candidate
     ld d, a                       ;; clamp to max_life
 sbh_ok:
+    ld a, d
+    ld cbt_life(ix), a
+    or a
+    ret
+
+sbs_heal_value:
+    ld a, (hl)
+    inc hl
+    ld c, a                       ;; c = value
+    ld a, cbt_life(ix)
+    add a, c
+    ld d, a                       ;; d = candidate new life
+    ld a, cbt_max_life(ix)
+    cp d
+    jr nc, sbhv_ok                ;; max_life >= candidate: keep candidate
+    ld d, a                       ;; clamp to max_life
+sbhv_ok:
     ld a, d
     ld cbt_life(ix), a
     or a

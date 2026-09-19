@@ -84,6 +84,7 @@ OP_DAMAGE_REPEAT          = 11   ;; .db OP_DAMAGE_REPEAT, value, count     (to t
 OP_DAMAGE_IF_STATUS        = 12   ;; .db OP_DAMAGE_IF_STATUS, value, type    (extra damage instance to target, only if target already has that status — Tajo Preciso)
 OP_EXHAUST                = 13   ;; .db OP_EXHAUST                          (card goes to the exhausted zone instead of discard)
 OP_STEAL_GOLD             = 14   ;; .db OP_STEAL_GOLD, value   (enemy-only — steals `value` gold from the player's run. A pure structural no-op HERE: run_gold is game/run.s state, which sys/ must never touch — this just skips its operand. game/combat.s's gc_run_one_enemy_turn peeks for this opcode BEFORE running the step and applies the actual gold loss itself after sys_bytecode_run returns, same pattern as its OP_DAMAGE hit-flash peek)
+OP_HEAL                   = 15   ;; .db OP_HEAL, value   (self += value, capped at cbt_max_life — flat heal, unlike OP_HEAL_SELF_BY_DAMAGE which heals by whatever the LAST damage op dealt. Added for game/potions_data.s's Tónico Rojo/Cantimplora — no card in the catalog needs a flat self-heal, but nothing stops one using it later)
 
 SYS_BYTECODE_MAX_OPS = 32  ;; safety valve, same idea as sys/beh.s's per-tick budget
 
