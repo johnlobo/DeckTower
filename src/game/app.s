@@ -9,13 +9,16 @@
 .include "game/menu.h.s"
 .include "game/debug.h.s"
 .include "game/inventory.h.s"
+.include "game/reward.h.s"       ;; reward_potion_dropped/reward_potion_id
+                                  ;; set by the Task 8 drop roll below
+.include "game/potions_data.h.s" ;; POTIONS_COUNT — random potion id pick
 
 ;; Version marker, drawn on screen every frame (see game_app_draw_version).
 ;; Bump on every significant change (see CLAUDE.md conventions in model01/DeckHero).
 
 .area _DATA
 
-_game_version_string: .asciz " DECKTOWER V.261"
+_game_version_string: .asciz " DECKTOWER V.262"
 
 ;; 0=map, 1=combat, 2=reward, 4=rest, 5=event, 6=chest, 7=market,
 ;; APP_STATE_MENU(8)=main menu (game/menu.h.s). Debounced separately from
@@ -253,6 +256,46 @@ gau_combat_over:
                                       ;; and the player actually lost)
    call game_map_confirm_move       ;; won: step onto the node just fought...
    call game_map_mark_visited       ;; ...and mark it visited (footprint icon)
+
+   ;; Potion drop roll (Task 8, final task): 25%/50%/100% normal/elite/
+   ;; boss, per design spec. Skipped entirely if the inventory is already
+   ;; full — no potion option offered, nothing else changes (SKIP still
+   ;; there as before). reward_potion_dropped/reward_potion_id (game/
+   ;; reward.s's _DATA) are read by game_reward_start right after this,
+   ;; so they're always set fresh here, every single win — no stale value
+   ;; can survive between two reward screens.
+   xor a
+   ld (reward_potion_dropped), a
+   ld a, (run_potion_count)
+   cp #POTION_INVENTORY_MAX
+   jr nc, gau_reward_go             ;; full: no drop, flag stays 0
+
+   ld a, (combat_encounter_type)
+   cp #NODE_BOSS
+   jr z, gau_potion_drop            ;; boss: always drops, no roll needed
+   cp #NODE_ELITE
+   jr z, gau_potion_roll_elite
+
+   ld a, #99                        ;; normal: 25% (roll 0-99, drop if <25)
+   call sys_util_get_random_number
+   cp #25
+   jr nc, gau_reward_go
+   jr gau_potion_drop
+
+gau_potion_roll_elite:
+   ld a, #99                        ;; elite: 50% (roll 0-99, drop if <50)
+   call sys_util_get_random_number
+   cp #50
+   jr nc, gau_reward_go
+
+gau_potion_drop:
+   ld a, #(POTIONS_COUNT-1)         ;; random potion id, 0..POTIONS_COUNT-1
+   call sys_util_get_random_number
+   ld (reward_potion_id), a
+   ld a, #1
+   ld (reward_potion_dropped), a
+
+gau_reward_go:
    ;; Reward screen after every win — safe to always show one here now:
    ;; this branch is ONLY reached via real combat (gau_map routes MARKET/
    ;; REST/EVENT/CHEST to their own real screens instead, never to combat),

@@ -280,6 +280,8 @@
 .globl game_reward_draw_selection
 .globl game_reward_draw_desc
 .globl reward_sel
+.globl reward_potion_dropped   ;; Task 8: set by app.s's post-combat drop roll
+.globl reward_potion_id        ;; Task 8: valid only when reward_potion_dropped=1
 
 ;; game/rest.s
 .globl game_rest_start

@@ -22,7 +22,12 @@
 .include "game/cards_data.h.s"   ;; CARD_ID_MASK
 .include "game/map.h.s"          ;; NODE_ELITE/NODE_BOSS
 .include "game/market.h.s"       ;; S_MARKET_WIDTH/HEIGHT — SKIP reuses
-                                  ;; market_pack frame 0 (exit icon)
+                                  ;; market_pack frame 0 (exit icon); also
+                                  ;; carries S_POTIONS_WIDTH/HEIGHT, reused
+                                  ;; by the Task 8 potion slot below — see
+                                  ;; reward.h.s's note, not redeclared here
+.include "game/potions_data.h.s" ;; POTION_INVENTORY_MAX — Task 8's
+                                  ;; defensive full-inventory guard
 .include "globals.inc"
 
 ;;
@@ -52,6 +57,24 @@ grd_card_id: .db 0
 grd_card_x:  .db 0
 grs_idx:       .db 0
 grs_candidate: .db 0
+
+;; Task 8 (potion drop): reward_potion_dropped/reward_potion_id are set by
+;; app.s's gau_combat_over BEFORE it calls game_reward_start (the drop
+;; roll itself lives there, not here — see app.s). reward_skip_idx/
+;; reward_skip_x are derived from reward_potion_dropped once, in
+;; game_reward_start, so every other routine below just reads them
+;; instead of re-deriving the conditional layout each time.
+reward_potion_dropped:: .db 0   ;; 1 = a potion was rolled AND there was
+                                 ;; inventory room; 0 = no 4th option today
+reward_potion_id::      .db 0   ;; valid only when reward_potion_dropped=1
+reward_skip_idx: .db 3          ;; reward_sel value meaning SKIP — 3 (no
+                                 ;; potion, unchanged from before this task)
+                                 ;; or 4 (potion showing, pushes SKIP right)
+reward_skip_x:   .db REWARD_SKIP_IMG_X  ;; SKIP icon/text/arrow x — REWARD_
+                                 ;; SKIP_IMG_X or REWARD_SKIP_IMG_X_DROP
+grd_potion_sprite_ptr: .dw 0    ;; stashed sprite ptr for the potion icon
+                                 ;; draw, same pattern as market.s's own
+                                 ;; mkt_potion_sprite_ptr
 
 ;;
 ;; Start of _CODE area
@@ -134,6 +157,25 @@ grs_check_ok:
     ld (grs_idx), a
     cp #3
     jr nz, grs_pick_loop
+
+    ;; Task 8: derive the conditional layout ONCE from reward_potion_
+    ;; dropped (set by app.s just before this routine was called) — every
+    ;; other routine in this file reads reward_skip_idx/reward_skip_x
+    ;; instead of re-checking the flag itself.
+    ld a, (reward_potion_dropped)
+    or a
+    jr z, grs_layout_no_potion
+    ld a, #REWARD_SKIP_IMG_X_DROP
+    ld (reward_skip_x), a
+    ld a, #4
+    ld (reward_skip_idx), a
+    jr grs_layout_done
+grs_layout_no_potion:
+    ld a, #REWARD_SKIP_IMG_X
+    ld (reward_skip_x), a
+    ld a, #3
+    ld (reward_skip_idx), a
+grs_layout_done:
 
     xor a
     ld (reward_sel), a
@@ -237,27 +279,66 @@ game_reward_draw_all:
     ld c, #(REWARD_CARD_X0+REWARD_CARD_SPACING*2)
     call grd_draw_card
 
-    ;; SKIP — 4th selectable option, no card sprite, same spacing as the
+    ;; Potion (Task 8) — conditional 4th option, drawn between card 2 and
+    ;; SKIP only when reward_potion_dropped=1 (app.s's post-combat drop
+    ;; roll, set before this routine was entered — see game_reward_start).
+    ;; Same icon-drawing convention as market.s's mkt_draw_potion_slot /
+    ;; inventory.s's inv_draw_one_icon: id * frame-size + _s_potions_0.
+    ld a, (reward_potion_dropped)
+    or a
+    jr z, grda_skip
+
+    ld a, (reward_potion_id)
+    ld h, a
+    ld e, #(S_POTIONS_WIDTH*S_POTIONS_HEIGHT)
+    call sys_util_h_times_e         ;; hl = potion_id * frame_bytes
+    ld de, #_s_potions_0
+    add hl, de                      ;; hl = sprite pointer for this frame
+    ld (grd_potion_sprite_ptr), hl
+
+    ld b, #REWARD_CARD_Y
+    ld c, #REWARD_POTION_IMG_X
+    ld de, #0xC000
+    call cpct_getScreenPtr_asm
+    ex de, hl
+    ld hl, (grd_potion_sprite_ptr)
+    ld c, #S_POTIONS_WIDTH
+    ld b, #S_POTIONS_HEIGHT
+    call cpct_drawSprite_asm
+
+grda_skip:
+    ;; SKIP — last selectable option, no card sprite, same spacing as the
     ;; cards. Icon drawn first, text after, per user direction.
     ;; market.png frame 0 (exit icon), reused here for SKIP. Unpack
     ;; market_pack, draw frame 0 (_scratch_buf+0). See src/sys/
-    ;; compression.h.s.
+    ;; compression.h.s. Its x (reward_skip_x) is no longer a compile-time
+    ;; constant — Task 8 shifts it right when a potion is showing, see
+    ;; game_reward_start.
     ld hl, #_market_pack_end
     ld de, #(S_MARKET_WIDTH * S_MARKET_HEIGHT * 2)
     call sys_compression_unpack
 
-    cpctm_screenPtr_asm de, 0xC000, REWARD_SKIP_IMG_X, REWARD_SKIP_IMG_Y
+    ld a, (reward_skip_x)
+    ld c, a
+    ld b, #REWARD_SKIP_IMG_Y
+    ld de, #0xC000
+    call cpct_getScreenPtr_asm
+    ex de, hl
     ld hl, #_scratch_buf
     ld c, #S_MARKET_WIDTH
     ld b, #S_MARKET_HEIGHT
     call cpct_drawSprite_asm
 
-    ;; centred under the icon: skip_img_x + (S_MARKET_WIDTH - skip_text_
-    ;; width(4 chars * FONT_WIDTH(2) = 8))/2 -- symbolic now (was a baked-in
-    ;; "+4", stale the moment market.png's width changed). Was the other way
-    ;; round (icon centred under a fixed text x) — per user direction, now
-    ;; the text centres under the fixed icon instead.
-    cpctm_screenPtr_asm de, 0xC000, (REWARD_SKIP_IMG_X+(S_MARKET_WIDTH-8)/2), REWARD_CARD_Y
+    ;; centred under the icon: skip_x + (S_MARKET_WIDTH - skip_text_
+    ;; width(4 chars * FONT_WIDTH(2) = 8))/2 -- was a compile-time formula,
+    ;; now computed off the runtime reward_skip_x (Task 8).
+    ld a, (reward_skip_x)
+    add a, #((S_MARKET_WIDTH-8)/2)
+    ld c, a
+    ld b, #REWARD_CARD_Y
+    ld de, #0xC000
+    call cpct_getScreenPtr_asm
+    ex de, hl
     ld hl, #reward_s_skip
     ld c, #0
     call sys_text_draw_string
@@ -336,22 +417,36 @@ game_reward_draw_selection::
     ld b, #REWARD_ARROW_Y
     ld c, #REWARD_CARD_X0
     ld d, #S_ARROW_HEIGHT
-    ld e, #(REWARD_SKIP_IMG_X+(S_MARKET_WIDTH-S_ARROW_WIDTH)/2+S_ARROW_WIDTH-REWARD_CARD_X0)
-                                     ;; spans X0 to past whichever arrow
-                                     ;; position sits furthest right — now
-                                     ;; the SKIP-centred one (60+7=67), not
-                                     ;; the old card-grid formula (63),
-                                     ;; since it moved right of the grid
-                                     ;; slot to centre on the wider icon
+    ;; span from X0 to past the SKIP arrow (the furthest-right option
+    ;; always) — algebraically skip_x+(S_MARKET_WIDTH-S_ARROW_WIDTH)/2+
+    ;; S_ARROW_WIDTH-REWARD_CARD_X0 reduces to skip_x-1 for this project's
+    ;; actual constants (S_MARKET_WIDTH=13, S_ARROW_WIDTH=7, X0=11: offset
+    ;; 3+7-11=-1) — computed off the runtime reward_skip_x now (Task 8),
+    ;; not a compile-time REWARD_SKIP_IMG_X immediate, since SKIP itself
+    ;; moves when a potion is showing.
+    ld a, (reward_skip_x)
+    dec a
+    ld e, a
     call gc_erase_row               ;; SKIP option — gc_erase_row auto-
                                      ;; chunks, no 64-byte cap worry here
 
     ld a, (reward_sel)
-    cp #3
+    ld hl, #reward_skip_idx
+    cp (hl)
     jr z, grds_skip_x                ;; SKIP: centre on the icon's own
                                       ;; width, not the card-grid slot —
                                       ;; per user direction (S_MARKET_
-                                      ;; WIDTH(16) is wider than a card)
+                                      ;; WIDTH is wider than a card)
+    cp #3
+    jr nz, grds_card_x               ;; 0,1,2: card grid formula
+    ;; index 3 and not SKIP (checked above): the potion slot (Task 8) —
+    ;; only reachable when reward_potion_dropped=1, since otherwise
+    ;; reward_skip_idx is 3 and the cp(hl) above already matched. Flush
+    ;; against the icon's own x — S_POTIONS_WIDTH(6) is narrower than
+    ;; S_ARROW_WIDTH(7), so a centring offset would go negative.
+    ld a, #REWARD_POTION_IMG_X
+    jr grds_x_done
+grds_card_x:
     ld h, #REWARD_CARD_SPACING
     ld e, a
     call sys_util_h_times_e         ;; l = sel * spacing — cards 0-2
@@ -359,7 +454,8 @@ game_reward_draw_selection::
     add a, #REWARD_CARD_X0
     jr grds_x_done
 grds_skip_x:
-    ld a, #(REWARD_SKIP_IMG_X+(S_MARKET_WIDTH-S_ARROW_WIDTH)/2)  ;; 56+4=60
+    ld a, (reward_skip_x)
+    add a, #((S_MARKET_WIDTH-S_ARROW_WIDTH)/2)
 grds_x_done:
     ld c, a
     ld b, #REWARD_ARROW_Y
@@ -401,11 +497,38 @@ game_reward_draw_desc::
 
     ;; SKIP has no card id to look up — draw its text plain white and stop
     ld a, (reward_sel)
-    cp #3
-    jr nz, grdd_card
+    ld hl, #reward_skip_idx
+    cp (hl)
+    jr nz, grdd_not_skip
     cpctm_screenPtr_asm de, 0xC000, 6, REWARD_DESC_Y   ;; x was 2, +4 bytes
                                      ;; (8px) per user direction
     ld hl, #reward_s_skip_desc
+    ld c, #0
+    jp sys_text_draw_string
+
+grdd_not_skip:
+    cp #3
+    jr nz, grdd_card
+    ;; index 3, not SKIP: the potion slot (Task 8) — only reachable when
+    ;; reward_potion_dropped=1 (see game_reward_draw_selection's own
+    ;; comment on why). Potions have no "effect" text in this codebase,
+    ;; just gc_potion_name — same convention as market.s's mkt_draw_desc
+    ;; (mdd_potion).
+    ld a, (reward_potion_id)
+    add a, a                        ;; word index into gc_potion_name
+    ld hl, #gc_potion_name
+    ld e, a
+    ld d, #0
+    add hl, de
+    ld a, (hl)
+    inc hl
+    ld h, (hl)
+    ld l, a                         ;; hl = potion name string ptr
+    push hl
+    cpctm_screenPtr_asm de, 0xC000, 6, REWARD_DESC_Y   ;; x was 2, +4 bytes
+                                     ;; (8px) per user direction, matching
+                                     ;; the card/SKIP desc lines above
+    pop hl
     ld c, #0
     jp sys_text_draw_string
 
@@ -481,8 +604,11 @@ gru_right:
     or a
     jr z, gru_space
     ld a, (reward_sel)
-    cp #3
-    jr z, gru_moved                 ;; already at 3 (SKIP), no wrap
+    ld hl, #reward_skip_idx
+    cp (hl)
+    jr z, gru_moved                 ;; already at the last option (SKIP —
+                                     ;; 3 normally, 4 when a potion is
+                                     ;; showing, Task 8), no wrap
     inc a
     ld (reward_sel), a
 gru_redraw_sel:
@@ -500,8 +626,26 @@ gru_space:
     or a
     jr z, gru_esc
     ld a, (reward_sel)
-    cp #3
+    ld hl, #reward_skip_idx
+    cp (hl)
     jr z, gru_resolve                ;; SKIP selected: take nothing
+    cp #3
+    jr nz, gru_pick_card             ;; 0,1,2: a card
+    ;; index 3, not SKIP: the potion slot (Task 8) — only reachable when
+    ;; reward_potion_dropped=1 (see game_reward_draw_selection's comment).
+    ;; Defensive full-inventory guard (cheap insurance, Step 3 of the
+    ;; task brief) — Step 2's roll in app.s already checked run_potion_
+    ;; count before offering this slot at all, so this should never
+    ;; actually fire, but a stale reward_potion_dropped surviving a
+    ;; run_potion_count reset between reward screens would otherwise let
+    ;; a 4th potion sneak into a full 3-slot inventory.
+    ld a, (run_potion_count)
+    cp #POTION_INVENTORY_MAX
+    jr nc, gru_resolve                ;; full: treat like SKIP, take nothing
+    ld a, (reward_potion_id)
+    call game_run_add_potion
+    jp gru_resolve
+gru_pick_card:
     ld hl, #reward_card_ids
     ld e, a
     ld d, #0

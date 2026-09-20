@@ -92,3 +92,38 @@ REWARD_DESC_Y    = 157   ;; below both the card row and the SKIP icon —
                           ;; width, so it must clear below whichever of
                           ;; the two is taller — was 125
 REWARD_HINT_Y    = 185   ;; last line — was 180, +5px per user direction
+
+;;==============================================================================
+;;  Potion drop (Task 8, final task): after every combat win, app.s's
+;;  gau_combat_over rolls a drop chance (25%/50%/100% normal/elite/boss,
+;;  DESIGN.md's table) and skips the roll entirely if run_potion_count is
+;;  already at POTION_INVENTORY_MAX. The result is stashed in reward_
+;;  potion_dropped/reward_potion_id (game/reward.s's _DATA, set by app.s
+;;  BEFORE calling game_reward_start) so the reward screen can offer a 4th
+;;  selectable option: card, card, card, potion, SKIP — was card, card,
+;;  card, SKIP (reward.s's own header comment above already documents 3
+;;  cards, not 2 — an earlier planning pass for this task assumed a
+;;  2-card baseline that never matched the actual code, corrected here).
+;;
+;;  When no potion drops, layout and indices are IDENTICAL to before this
+;;  task: reward_skip_idx (game/reward.s _DATA) stays 3 and reward_skip_x
+;;  stays REWARD_SKIP_IMG_X — nothing else changes, no 4th slot reserved.
+;;
+;;  S_POTIONS_WIDTH/HEIGHT are NOT redeclared here — game/market.h.s
+;;  (already .include'd below by reward.s for the SKIP icon's S_MARKET_
+;;  WIDTH/HEIGHT) already carries that sprite-dimension pair, and re-`=`-
+;;  assigning the same symbol from two headers into one compile unit risks
+;;  a duplicate-definition error, so this file relies on that existing
+;;  include instead of this project's usual per-file duplication
+;;  convention (see market.h.s's own note on the same pair).
+;;==============================================================================
+REWARD_POTION_IMG_X    = 49   ;; just right of card 2 (ends at REWARD_CARD_X0
+                               ;; +REWARD_CARD_SPACING*2+S_CARDS_WIDTH(8) =
+                               ;; 39+8 = 47) + 2px gap
+REWARD_SKIP_IMG_X_DROP = 58   ;; SKIP's x when a potion is showing — shifts
+                               ;; right to clear the potion icon (ends at
+                               ;; 49+S_POTIONS_WIDTH(6)=55) + 3px gap. Ends
+                               ;; at 58+S_MARKET_WIDTH(13)=71, still clear
+                               ;; of the generic background's border
+                               ;; (~byte 76, see market.h.s's own note on
+                               ;; the same border)
