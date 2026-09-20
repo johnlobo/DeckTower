@@ -30,8 +30,8 @@
 .area _DATA
 
 mkt_state::          .db 0
-mkt_sel:              .db 0     ;; 0-3 card offers, MARKET_ITEM_REMOVE(4),
-                                   ;; MARKET_ITEM_LEAVE(5)
+mkt_sel:              .db 0     ;; 0-3 card offers, MARKET_ITEM_POTION(4),
+                                   ;; MARKET_ITEM_REMOVE(5), MARKET_ITEM_LEAVE(6)
 mkt_input_locked:     .db 0
 
 mkt_card_id:   .ds MARKET_OFFER_COUNT
