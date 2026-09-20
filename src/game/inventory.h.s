@@ -29,8 +29,14 @@
 ;;  the shared 1312-byte _scratch_buf (sys/compression.h.s) has room for.
 ;;  The description line below the box (potion name + usability hint) is
 ;;  NOT part of the captured region — it's freshly erased/redrawn on every
-;;  cursor move via gc_erase_row, same as every other screen's own
-;;  description line in this codebase, so it doesn't need capture/restore.
+;;  cursor move via gc_erase_row, the same call inv_draw_desc already uses
+;;  before each redraw. On close, game_inventory_close explicitly erases
+;;  both the desc and hint lines the same way (they DO need cleanup —
+;;  they're just cleaned up directly instead of via the box's own capture/
+;;  restore, since this overlay sits transiently on top of a screen that
+;;  never redraws that exact pixel region on its own afterward, unlike a
+;;  screen's own permanent description line that it keeps refreshing every
+;;  frame its state changes).
 ;;==============================================================================
 
 .include "config.h.s"            ;; S_ARROW_WIDTH/HEIGHT — standalone-compile

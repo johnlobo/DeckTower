@@ -357,9 +357,25 @@ giu_locked:
     ret
 
 ;;-----------------------------------------------------------------
-;; game_inventory_close (internal) — restores the captured background.
+;; game_inventory_close (internal) — restores the captured background,
+;;   and erases the desc/hint lines below the box: those two lines are
+;;   NOT part of the captured/restored box region (see inventory.h.s's
+;;   header comment), so restoring the box alone leaves them stuck on
+;;   screen — same gc_erase_row calls inv_draw_desc already uses to
+;;   clear them before a redraw.
 ;;   Modified: AF, BC, DE, HL
 game_inventory_close:
+    ld b, #INVENTORY_DESC_Y
+    ld c, #2
+    ld d, #9
+    ld e, #76
+    call gc_erase_row
+    ld b, #INVENTORY_HINT_Y
+    ld c, #2
+    ld d, #9
+    ld e, #76
+    call gc_erase_row
+
     cpctm_screenPtr_asm de, 0xC000, INVENTORY_BOX_X, INVENTORY_BOX_Y
     ld hl, #_scratch_buf
     ld c, #INVENTORY_BOX_W
