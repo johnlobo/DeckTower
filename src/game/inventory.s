@@ -32,6 +32,21 @@ inv_sprite_ptr:      .dw 0
 inv_potion_id:       .db 0
 inv_name_ptr:        .dw 0
 inv_hint_ptr:        .dw 0
+inv_cap_row:         .db 0    ;; inv_capture_bg/inv_restore_bg loop counter
+inv_bank_ptr:        .dw 0    ;; current dest/src address inside the bank
+
+;; inv_row_stage -- one-row landing buffer for streaming the box capture
+;; to/from extra RAM bank 3 (see inventory.h.s). MUST be its own pinned
+;; area, never plain _DATA: plain _DATA links inside the 0x4000-0x7FFF
+;; banking window (cfg/build_config.mk's own header comment on this), and
+;; this buffer is passed directly as HL/DE to sys_mem_copy_to/from_bank —
+;; if it landed inside the window, those calls would silently read/write
+;; the paged-in bank instead of normal RAM (sys/mem.s's own documented
+;; constraint). Pinned at 0xB9C0 by -Wl-b_INV_STAGE, cfg/build_config.mk.
+.area _INV_STAGE
+inv_row_stage: .ds INVENTORY_BOX_W
+
+.area _DATA
 
 inv_s_space_use:   .asciz "SPACE: USE"
 inv_s_combat_only: .asciz "COMBAT ONLY"
@@ -55,17 +70,10 @@ game_inventory_open::
     ld (inv_sel), a
     ld (inv_input_locked), a
 
-    ld c, #INVENTORY_BOX_X
-    ld b, #INVENTORY_BOX_Y
-    ld de, #0xC000
-    call cpct_getScreenPtr_asm
-    ld de, #_scratch_buf
-    ld c, #INVENTORY_BOX_W
-    ld b, #(INVENTORY_BOX_H+1)
-    call cpct_getScreenToSprite_asm
+    call inv_capture_bg
 
-    ld h, #MSG_FILL_PEN
-    ld l, #MSG_FILL_PEN
+    ld h, #INVENTORY_FILL_PEN
+    ld l, #INVENTORY_FILL_PEN
     call sys_render_pen_solid_byte
     ld a, l
     ld (inv_fill_pattern), a
@@ -90,6 +98,93 @@ game_inventory_open::
     call inv_draw_icons
     call inv_draw_selector
     jp inv_draw_desc
+
+;;-----------------------------------------------------------------
+;; inv_capture_bg (internal) — captures the box's background pixels
+;;   (INVENTORY_BOX_W x (INVENTORY_BOX_H+1)) one screen row at a time into
+;;   INVENTORY_BG_BANK, via the tiny inv_row_stage landing buffer. See
+;;   inventory.h.s's header comment for why this goes through a bank
+;;   instead of a resident buffer. inv_cap_row/inv_bank_ptr are stashed in
+;;   memory, not registers, because they must survive calls to
+;;   cpct_getScreenPtr_asm/cpct_getScreenToSprite_asm/sys_mem_copy_to_bank,
+;;   all of which clobber BC/DE/HL (same gotcha as sys_util_h_times_e,
+;;   CLAUDE.md).
+;;   Modified: AF, BC, DE, HL
+inv_capture_bg:
+    ld hl, #INVENTORY_BG_BANK_ADDR
+    ld (inv_bank_ptr), hl
+    xor a
+    ld (inv_cap_row), a
+icb_loop:
+    ld a, (inv_cap_row)
+    add a, #INVENTORY_BOX_Y
+    ld b, a
+    ld c, #INVENTORY_BOX_X
+    ld de, #0xC000
+    call cpct_getScreenPtr_asm
+    ld de, #inv_row_stage
+    ld c, #INVENTORY_BOX_W
+    ld b, #1
+    call cpct_getScreenToSprite_asm
+
+    ld a, #INVENTORY_BG_BANK
+    ld hl, #inv_row_stage
+    ld de, (inv_bank_ptr)
+    ld bc, #INVENTORY_BOX_W
+    call sys_mem_copy_to_bank
+
+    ld hl, (inv_bank_ptr)
+    ld de, #INVENTORY_BOX_W
+    add hl, de
+    ld (inv_bank_ptr), hl
+
+    ld a, (inv_cap_row)
+    inc a
+    ld (inv_cap_row), a
+    cp #(INVENTORY_BOX_H+1)
+    jp nz, icb_loop
+    ret
+
+;;-----------------------------------------------------------------
+;; inv_restore_bg (internal) — reverse of inv_capture_bg: streams the
+;;   captured rows back out of INVENTORY_BG_BANK and redraws them, real
+;;   pixels, no solid-fill erase — see game_inventory_close.
+;;   Modified: AF, BC, DE, HL
+inv_restore_bg:
+    ld hl, #INVENTORY_BG_BANK_ADDR
+    ld (inv_bank_ptr), hl
+    xor a
+    ld (inv_cap_row), a
+irb_loop:
+    ld a, #INVENTORY_BG_BANK
+    ld hl, (inv_bank_ptr)
+    ld de, #inv_row_stage
+    ld bc, #INVENTORY_BOX_W
+    call sys_mem_copy_from_bank
+
+    ld a, (inv_cap_row)
+    add a, #INVENTORY_BOX_Y
+    ld b, a
+    ld c, #INVENTORY_BOX_X
+    ld de, #0xC000
+    call cpct_getScreenPtr_asm
+    ex de, hl
+    ld hl, #inv_row_stage
+    ld c, #INVENTORY_BOX_W
+    ld b, #1
+    call cpct_drawSprite_asm
+
+    ld hl, (inv_bank_ptr)
+    ld de, #INVENTORY_BOX_W
+    add hl, de
+    ld (inv_bank_ptr), hl
+
+    ld a, (inv_cap_row)
+    inc a
+    ld (inv_cap_row), a
+    cp #(INVENTORY_BOX_H+1)
+    jp nz, irb_loop
+    ret
 
 ;;-----------------------------------------------------------------
 ;; inv_draw_icons (internal) — draws (or blanks) all 3 slot icons.
@@ -176,18 +271,22 @@ ids_have_x:
 
 ;;-----------------------------------------------------------------
 ;; inv_draw_desc (internal) — selected potion's name + usability hint,
-;;   below the box (not captured/restored).
+;;   now INSIDE the box (captured/restored along with everything else —
+;;   see inv_capture_bg/inv_restore_bg). The gc_erase_row calls here are
+;;   just to clear the PREVIOUS selection's text before drawing the new
+;;   one while the overlay stays open (cursor move) — not a background
+;;   restore, that's what inv_restore_bg is for on close.
 ;;   Modified: AF, BC, DE, HL
 inv_draw_desc:
     ld b, #INVENTORY_DESC_Y
-    ld c, #2
+    ld c, #INVENTORY_TEXT_X
     ld d, #9
-    ld e, #76
+    ld e, #INVENTORY_TEXT_W
     call gc_erase_row
     ld b, #INVENTORY_HINT_Y
-    ld c, #2
+    ld c, #INVENTORY_TEXT_X
     ld d, #9
-    ld e, #76
+    ld e, #INVENTORY_TEXT_W
     call gc_erase_row
 
     ld a, (inv_sel)
@@ -212,7 +311,7 @@ inv_draw_desc:
     ex de, hl
     ld (inv_name_ptr), hl
 
-    cpctm_screenPtr_asm de, 0xC000, 2, INVENTORY_DESC_Y
+    cpctm_screenPtr_asm de, 0xC000, INVENTORY_TEXT_X, INVENTORY_DESC_Y
     ld hl, (inv_name_ptr)
     ld c, #0
     call sys_text_draw_string
@@ -233,7 +332,7 @@ idd_empty:
     ld hl, #inv_s_empty
 idd_hint_draw:
     ld (inv_hint_ptr), hl
-    cpctm_screenPtr_asm de, 0xC000, 2, INVENTORY_HINT_Y
+    cpctm_screenPtr_asm de, 0xC000, INVENTORY_TEXT_X, INVENTORY_HINT_Y
     ld hl, (inv_hint_ptr)
     ld c, #0
     jp sys_text_draw_string
@@ -357,30 +456,12 @@ giu_locked:
     ret
 
 ;;-----------------------------------------------------------------
-;; game_inventory_close (internal) — restores the captured background,
-;;   and erases the desc/hint lines below the box: those two lines are
-;;   NOT part of the captured/restored box region (see inventory.h.s's
-;;   header comment), so restoring the box alone leaves them stuck on
-;;   screen — same gc_erase_row calls inv_draw_desc already uses to
-;;   clear them before a redraw.
+;; game_inventory_close (internal) — restores the captured background
+;;   (box + name/hint line, all one region now) via inv_restore_bg. Real
+;;   pixel restore, not a solid-fill erase — see inventory.h.s.
 ;;   Modified: AF, BC, DE, HL
 game_inventory_close:
-    ld b, #INVENTORY_DESC_Y
-    ld c, #2
-    ld d, #9
-    ld e, #76
-    call gc_erase_row
-    ld b, #INVENTORY_HINT_Y
-    ld c, #2
-    ld d, #9
-    ld e, #76
-    call gc_erase_row
-
-    cpctm_screenPtr_asm de, 0xC000, INVENTORY_BOX_X, INVENTORY_BOX_Y
-    ld hl, #_scratch_buf
-    ld c, #INVENTORY_BOX_W
-    ld b, #(INVENTORY_BOX_H+1)
-    call cpct_drawSprite_asm
+    call inv_restore_bg
     xor a
     ld (inventory_state), a
     ret

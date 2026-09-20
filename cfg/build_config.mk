@@ -180,6 +180,7 @@ Z80CCLINKARGS := -mz80 --no-std-crt0 -Wl-u \
                   -Wl-b_NODES_BUF=0xB770 \
                   -Wl-b_ICONS_BUF=0xB7B8 \
                   -Wl-b_COMBAT_TILESET_BUF=0xB7E0 \
+                  -Wl-b_INV_STAGE=0xB9C0 \
                   -l$(CPCT_LIB)
 
 # *** _DATA LINKS INSIDE THE 0x4000-0x7FFF BANKING WINDOW. *** Since this
@@ -221,17 +222,25 @@ Z80CCLINKARGS := -mz80 --no-std-crt0 -Wl-u \
 #   _COMBAT_TILESET_BUF 0xB7E0, 480 bytes -> 0xB9C0  (game/combat.s combat
 #               background tileset — bank 0 COMBAT payload, seeded whole
 #               since easytilemaps needs the full 15-tile flat array
-#               resident, not per-frame staging like the others). Chain
-#               ends at 0xB9C0.
+#               resident, not per-frame staging like the others).
+#   _INV_STAGE  0xB9C0, 39 bytes -> 0xB9E7  (game/inventory.s's inv_row_
+#               stage — one-row landing buffer for streaming the potion
+#               inventory overlay's background capture to/from extra RAM
+#               bank 3, see game/inventory.h.s). Same reason as every
+#               other buffer here: plain _DATA lands inside 0x4000-0x7FFF,
+#               and this one is passed directly as HL/DE to sys_mem_copy_
+#               to/from_bank, which corrupts silently (reads/writes the
+#               paged bank instead of normal RAM) if not pinned outside
+#               the window. Chain ends at 0xB9E7.
 #
 #   *** HARD-CODED ADJACENT ADDRESSES, THE WHOLE CHAIN. ***  Each buffer
 #   starts exactly where the previous one ends — _ENEMY_BUF at
-#   0xAC00 + 1312 = 0xB120, and so on through _COMBAT_TILESET_BUF. If any
+#   0xAC00 + 1312 = 0xB120, and so on through _INV_STAGE. If any
 #   buffer ever grows, every -Wl-b address after it in the chain must be
 #   bumped to match, or two buffers silently overlap. If a new buffer is
 #   ever inserted, keep the chain contiguous — insert it in place and
 #   re-pin everything after it, don't just tack it onto the end with a gap.
-#   Stack (SP left by firmware ~0xBFF8) then has 0xB9C0..0xBFF8 ~= 1.6KB
+#   Stack (SP left by firmware ~0xBFF8) then has 0xB9E7..0xBFF8 ~= 1.6KB
 #   clear — unmeasured margin, watch it if more buffers get chained here.
 #
 # 0xAC00 was tried once before (commit 132c979) and failed at runtime
