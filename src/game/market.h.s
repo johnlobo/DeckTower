@@ -20,15 +20,20 @@
 ;;  NODE_MARKET here directly now (game/node_placeholder.s no longer has
 ;;  any client — MARKET was its last one).
 ;;
-;;  Pociones are left out — no potion system exists yet (same gap already
-;;  noted in game/event.h.s/game/chest.h.s for relics). What's left:
+;;  Potions (Task 7): a 5th offer slot, one random potion id
+;;  (mkt_potion_id, game/potions_data.h.s's POTIONS_COUNT) per visit,
+;;  fixed price POTION_MARKET_PRICE, bought into run_potions via
+;;  game_run_add_potion — same buy flow as a card (mkt_buy_potion mirrors
+;;  mkt_buy_card), except a full inventory shows mkt_s_msg_inventory_full
+;;  instead of deducting gold/marking it sold.
 ;;
-;;   MARKET_STATE_BROWSE — 6 selectable items in two rows: 4 card offers
-;;                         (row 1, MARKET_CARD_Y) + REMOVE CARD/LEAVE
-;;                         (row 2, MARKET_ROW2_Y). Left/Right cycles
-;;                         through all 6 in index order (crossing rows is
-;;                         just index 3->4). Space buys/activates the
-;;                         current item.
+;;   MARKET_STATE_BROWSE — MARKET_ITEM_COUNT (7) selectable items in two
+;;                         rows: 4 card offers + 1 potion offer (row 1,
+;;                         MARKET_CARD_Y, MARKET_ITEM_POTION last) +
+;;                         REMOVE CARD/LEAVE (row 2, MARKET_ROW2_Y).
+;;                         Left/Right cycles through all 7 in index order
+;;                         (crossing rows is just index 4->5). Space buys/
+;;                         activates the current item.
 ;;   MARKET_STATE_REMOVE_PICKER — paginated grid over the WHOLE run_deck
 ;;                         (unlike rest.s's picker, no upgrade filter —
 ;;                         every card is a valid removal target), same
@@ -59,9 +64,20 @@ MARKET_REMOVE_STEP    = 20
 MARKET_STATE_BROWSE        = 0
 MARKET_STATE_REMOVE_PICKER = 1
 
-MARKET_ITEM_REMOVE = 4    ;; mkt_sel index for the REMOVE CARD row-2 slot
-MARKET_ITEM_LEAVE  = 5    ;; mkt_sel index for the LEAVE row-2 slot
-MARKET_ITEM_COUNT  = 6
+;; 5th offer slot (Task 7, potions): tried in the card row per the spec's
+;; stated preference — it fits (see MARKET_CARD_SPACING below) so it never
+;; moved to row 2. MARKET_ITEM_POTION sits right after the 4 card indices,
+;; row 2 (REMOVE/LEAVE) shifted up by one to make room.
+MARKET_ROW1_COUNT  = (MARKET_OFFER_COUNT+1)  ;; 4 cards + 1 potion, all in
+                                               ;; the card row / Left-Right
+                                               ;; cycle together
+MARKET_ITEM_POTION = MARKET_OFFER_COUNT       ;; mkt_sel index for the 5th
+                                               ;; (potion) row-1 slot
+MARKET_ITEM_REMOVE = MARKET_ROW1_COUNT        ;; mkt_sel index for the
+                                               ;; REMOVE CARD row-2 slot
+MARKET_ITEM_LEAVE  = (MARKET_ROW1_COUNT+1)    ;; mkt_sel index for the
+                                               ;; LEAVE row-2 slot
+MARKET_ITEM_COUNT  = (MARKET_ROW1_COUNT+2)
 
 MARKET_TITLE_Y   = 25      ;; was 14, 22 (+8px), 26 (+4px), now -1px per
                              ;; user direction (right below the topbar,
@@ -77,10 +93,23 @@ MARKET_TITLE_PEN = 10      ;; sys/text.s swap-colour index — 10 = Sky Blue
 ;; which one should give way if it actually looks wrong.
 MARKET_CARD_Y       = 49   ;; was 40, then 45 (+5px), now +4 more per user
                              ;; direction
-MARKET_CARD_X0      = 9    ;; centres the 4-card+price group horizontally:
-                             ;; group spans X0..X0+3*SPACING+S_CARDS_WIDTH
-                             ;; = 62 bytes wide, margin (80-62)/2=9
-MARKET_CARD_SPACING = 18   ;; 4 cards: last at 9+3*18=63, +S_CARDS_WIDTH(8)=71<=80
+MARKET_CARD_X0      = 9    ;; group start x — see MARKET_CARD_SPACING below
+                             ;; for how the group's total width changed
+                             ;; once the potion slot was added
+;; Task 7: was 18 (4 cards only, group spanned 9..71). First tried 16 (5th
+;; slot ending at 9+4*16+6=79) assuming the full 80-byte screen width was
+;; usable — WRONG, confirmed by an actual emulator screenshot: the
+;; generic-background node-screen frame (game_draw_generic_background)
+;; draws a decorative border into roughly the last ~4 bytes of every row
+;; (measured: border colour starts around byte 76, not byte 80 — the
+;; existing 4-card layout never hit this since it topped out at byte 71).
+;; Narrowed further to 14 so the potion slot AND its "SOLD" label (8
+;; bytes wide, wider than the 6-byte icon) both clear that border with
+;; margin: idx0=9,1=23,2=37,3=51 (card, +8=59), idx4=65 (potion, +6=71
+;; normal / +8=73 "SOLD" — both <76). mkt_item_x's multiply loop is
+;; shared by every row-1 index (cards AND the potion), so this one
+;; constant places all 5.
+MARKET_CARD_SPACING = 14
 MARKET_PRICE_Y       = 94  ;; below the card art (49+S_CARDS_HEIGHT(42)=91) —
                              ;; was 85, then 90 (+5px), now +4 more per user
                              ;; direction (moves with the card group)
@@ -178,3 +207,10 @@ MARKET_PICK_DESC_Y       = 160  ;; was 170 — the picker grid box ends at
                                  ;; 160 clears both: 3px below the grid,
                                  ;; ends at 169, 7px above the band.
 MARKET_PICK_HINT_Y       = 191
+
+;; Potion offer slot (Task 7) — same sprite-dimension-pair convention this
+;; codebase already uses everywhere (game/ui.s's game_draw_potion_slots,
+;; game/inventory.s's inv_draw_one_icon): declared locally here too since
+;; there's no shared .h.s for it.
+S_POTIONS_WIDTH  = 6    ;; bytes (12px, mode 0)
+S_POTIONS_HEIGHT = 16   ;; px

@@ -21,6 +21,7 @@
 .include "game/combat.h.s"      ;; S_CARDS_WIDTH/HEIGHT, S_ARROW_WIDTH/HEIGHT
 .include "game/cards_data.h.s"  ;; CARD_ID_MASK
 .include "game/reward.h.s"      ;; REWARD_POOL_START/REWARD_POOL_SIZE
+.include "game/potions_data.h.s"  ;; POTIONS_COUNT/POTION_MARKET_PRICE
 .include "globals.inc"
 
 ;;
@@ -36,6 +37,13 @@ mkt_input_locked:     .db 0
 mkt_card_id:   .ds MARKET_OFFER_COUNT
 mkt_card_sold: .ds MARKET_OFFER_COUNT
 mkt_card_price: .ds MARKET_OFFER_COUNT
+
+;; 5th (potion) offer slot — Task 7. Price is always POTION_MARKET_PRICE
+;; (fixed, no rarity band like cards), so no mkt_potion_price array.
+mkt_potion_id:         .db 0
+mkt_potion_sold:       .db 0
+mkt_potion_sprite_ptr: .dw 0
+mkt_potion_name_ptr:   .dw 0
 
 mkt_pick_idx:  .db 0     ;; grsi_/gcs_-style scratch for the distinct-pick loop
 mkt_pick_candidate: .db 0
@@ -77,6 +85,7 @@ mkt_s_hint_picker: .asciz "SPACE: REMOVE  ESC: BACK"
 mkt_s_msg_no_gold: .asciz "NOT ENOUGH GOLD"
 mkt_s_msg_sold:    .asciz "ALREADY SOLD"
 mkt_s_msg_too_small: .asciz "DECK TOO SMALL"
+mkt_s_msg_inventory_full: .asciz "INVENTORY FULL"
 mkt_price_buf: .ds 4
 mkt_s_page_prefix: .asciz "PAGE "
 mkt_s_page_slash:  .asciz "/"
@@ -167,7 +176,14 @@ mms_price_set:
     cp #MARKET_OFFER_COUNT
     jr nz, mms_pick_loop
 
+    ;; 5th offer: one random potion id, fixed price (Task 7) — no
+    ;; distinct-pick loop needed, only one potion slot exists.
+    ld a, #(POTIONS_COUNT-1)
+    call sys_util_get_random_number
+    ld (mkt_potion_id), a
     xor a
+    ld (mkt_potion_sold), a
+
     ld (mkt_sel), a
     ld (mkt_input_locked), a
     ld (mkt_msg_active), a
@@ -189,13 +205,15 @@ mkt_str_width:
 ;;-----------------------------------------------------------------
 ;; mkt_item_x (internal)
 ;;   Input: A = item index (0..MARKET_ITEM_COUNT-1)
-;;   Output: C = x (bytes) the arrow points at for this item — for row-2
-;;   items this is the fixed arrow column (MARKET_OPTION_ARROW_X0/X1), NOT
-;;   the label's own x (labels are centred within their column separately,
-;;   see mkt_draw_row2)
+;;   Output: C = x (bytes) the arrow points at for this item — row 1 is
+;;   cards 0..MARKET_OFFER_COUNT-1 PLUS the potion slot (index
+;;   MARKET_ITEM_POTION, MARKET_ROW1_COUNT-1) sharing the same multiply-by-
+;;   MARKET_CARD_SPACING placement; for row-2 items this is the fixed
+;;   arrow column (MARKET_OPTION_ARROW_X0/X1), NOT the label's own x
+;;   (labels are centred within their column separately, see mkt_draw_row2)
 ;;   Modified: AF, BC
 mkt_item_x:
-    cp #MARKET_OFFER_COUNT
+    cp #MARKET_ROW1_COUNT
     jr nc, mix_row2
     ld b, a
     ld a, #MARKET_CARD_SPACING
@@ -377,6 +395,91 @@ mdos_sold:
     jp sys_text_draw_string
 
 ;;-----------------------------------------------------------------
+;; mkt_draw_potion_slot (internal)
+;;   Draws mkt_potion_id's icon (unless sold) and the fixed
+;;   POTION_MARKET_PRICE/"SOLD" line under it — the 5th row-1 offer slot
+;;   (Task 7). Same overall shape as mkt_draw_offer_slot, simplified: no
+;;   cost badge (potions have no energy cost, only a gold price) and no
+;;   per-offer price array (the price is the same constant every visit).
+;;   Icon sprite pointer computed the same way as game/ui.s's gdps_draw /
+;;   game/inventory.s's inv_draw_one_icon: id * frame-size + _s_potions_0.
+;;   Modified: AF, BC, DE, HL
+mkt_draw_potion_slot:
+    ld a, #MARKET_ITEM_POTION
+    call mkt_item_x                 ;; c = x
+    ld a, c
+    ld (mkt_pick_tmp_x), a
+
+    ld a, (mkt_potion_sold)
+    or a
+    jp nz, mdps_sold
+
+    ld a, (mkt_potion_id)
+    ld h, a
+    ld e, #(S_POTIONS_WIDTH*S_POTIONS_HEIGHT)
+    call sys_util_h_times_e         ;; hl = potion_id * frame_bytes
+    ld de, #_s_potions_0
+    add hl, de                      ;; hl = sprite pointer for this frame
+    ld (mkt_potion_sprite_ptr), hl
+
+    ld a, (mkt_pick_tmp_x)
+    ld c, a
+    ld b, #MARKET_CARD_Y
+    ld de, #0xC000
+    call cpct_getScreenPtr_asm
+    ex de, hl
+
+    ld hl, (mkt_potion_sprite_ptr)
+    ld c, #S_POTIONS_WIDTH
+    ld b, #S_POTIONS_HEIGHT
+    call cpct_drawSprite_asm
+
+    ;; price line, "25G" (POTION_MARKET_PRICE is a fixed constant, unlike
+    ;; a card's per-offer mkt_card_price)
+    ld a, #POTION_MARKET_PRICE
+    ld de, #mkt_price_buf
+    call gc_num2asc
+    ld a, #'G'
+    ld (de), a
+    inc de
+    xor a
+    ld (de), a
+
+    ld a, (mkt_pick_tmp_x)
+    ld c, a
+    ld b, #MARKET_PRICE_Y
+    ld de, #0xC000
+    call cpct_getScreenPtr_asm
+    ex de, hl
+
+    ;; pick colour: yellow if affordable, bright red if not — same
+    ;; convention as mkt_draw_offer_slot, price is just a compile-time
+    ;; constant here instead of an array lookup
+    ld hl, (run_gold)
+    ld a, l
+    sub #POTION_MARKET_PRICE
+    ld a, h
+    sbc a, #0
+    jr nc, mdps_affordable
+    ld c, #MARKET_PRICE_PEN_LOCKED
+    jr mdps_draw_price
+mdps_affordable:
+    ld c, #MARKET_PRICE_PEN
+mdps_draw_price:
+    ld hl, #mkt_price_buf
+    jp sys_text_draw_string
+mdps_sold:
+    ld a, (mkt_pick_tmp_x)
+    ld c, a
+    ld b, #MARKET_PRICE_Y
+    ld de, #0xC000
+    call cpct_getScreenPtr_asm
+    ex de, hl
+    ld hl, #mkt_s_sold
+    ld c, #0
+    jp sys_text_draw_string
+
+;;-----------------------------------------------------------------
 ;; mkt_draw_row2 (internal)
 ;;   Draws "REMOVE CARD"/"LEAVE" centred in their own fixed column
 ;;   (MARKET_OPTION_COL0_X/COL1_X — same two-column layout as rest.s's
@@ -465,7 +568,7 @@ mda_no_old_erase:
     push af
     call mkt_item_x                 ;; c = x
     pop af
-    cp #MARKET_OFFER_COUNT
+    cp #MARKET_ROW1_COUNT
     jr nc, mda_row2
     ld b, #MARKET_ARROW_ROW1_Y
     jr mda_have_y
@@ -487,8 +590,10 @@ mda_have_y:
 ;;-----------------------------------------------------------------
 ;; mkt_draw_desc (internal)
 ;;   Shows the currently-selected card's "NAME: effect" (mkt_sel<4 and not
-;;   sold), or blanks the line otherwise (REMOVE/LEAVE/a sold slot don't
-;;   have a card description).
+;;   sold), the currently-selected potion's plain name (mkt_sel==
+;;   MARKET_ITEM_POTION and not sold — potions have no "effect" text, just
+;;   gc_potion_name), or blanks the line otherwise (REMOVE/LEAVE/a sold
+;;   slot don't have a description).
 ;;   Modified: AF, BC, DE, HL
 mkt_draw_desc:
     ld b, #MARKET_DESC_Y
@@ -503,8 +608,12 @@ mkt_draw_desc:
     call gc_erase_row
 
     ld a, (mkt_sel)
+    cp #MARKET_ITEM_POTION
+    jp z, mdd_potion
     cp #MARKET_OFFER_COUNT
-    ret nc
+    ret nc                          ;; row 2 (potion already handled above,
+                                     ;; so anything still >=MARKET_OFFER_
+                                     ;; COUNT here is REMOVE/LEAVE)
 
     ld hl, #mkt_card_sold
     ld e, a
@@ -523,6 +632,31 @@ mkt_draw_desc:
     ld b, #MARKET_DESC_Y
     ld c, #MARKET_CARD_X0           ;; aligned with card 0's own x
     jp gc_draw_card_desc
+mdd_potion:
+    ld a, (mkt_potion_sold)
+    or a
+    ret nz
+
+    ld a, (mkt_potion_id)
+    add a, a                        ;; word index into gc_potion_name
+    ld hl, #gc_potion_name
+    ld e, a
+    ld d, #0
+    add hl, de
+    ld a, (hl)
+    inc hl
+    ld h, (hl)
+    ld l, a                         ;; hl = potion name string ptr
+    ld (mkt_potion_name_ptr), hl
+
+    ld b, #MARKET_DESC_Y
+    ld c, #MARKET_CARD_X0           ;; aligned with card 0's own x
+    ld de, #0xC000
+    call cpct_getScreenPtr_asm
+    ex de, hl
+    ld hl, (mkt_potion_name_ptr)
+    ld c, #0
+    jp sys_text_draw_string
 
 ;;-----------------------------------------------------------------
 ;; mkt_clear_msg (internal)
@@ -629,6 +763,7 @@ mda_slot_loop:
     cp #MARKET_OFFER_COUNT
     jr nz, mda_slot_loop
 
+    call mkt_draw_potion_slot
     call mkt_draw_row2
     call mkt_draw_desc              ;; desc BEFORE arrow -- desc's own
                                      ;; erase (MARKET_DESC_Y=104..113)
@@ -741,18 +876,21 @@ mub_locked:
 
 ;; mub_down / mub_up (internal) -- Down/Up jump straight between the card
 ;; row and the icon row, per user direction, instead of only being
-;; reachable by cycling Left/Right one item at a time. Down from any card
-;; (sel 0-3) goes to whichever icon sits under its half of the row (0-1 ->
-;; REMOVE, 2-3 -> LEAVE); Up from an icon goes back to the first card of
-;; that same half (REMOVE -> card 0, LEAVE -> card 2). No-op (falls
-;; through) if already on the row the key would move to.
+;; reachable by cycling Left/Right one item at a time. Down from any row-1
+;; item (sel 0-4, cards 0-3 + potion 4) goes to whichever icon sits under
+;; its half of the row — the cp #2 split still lines up with the column
+;; midpoint now that the potion (index 4, x=65) sits on the LEAVE side
+;; too: 0,1 -> REMOVE (x=9,23, left of the x=40 column split), 2,3,4 ->
+;; LEAVE (x=37,51,65, right of it). Up from an icon goes back to the
+;; first card of that same half (REMOVE -> card 0, LEAVE -> card 2).
+;; No-op (falls through) if already on the row the key would move to.
 mub_down:
     ld hl, #Key_CursorDown
     call cpct_isKeyPressed_asm
     or a
     jr z, mub_up
     ld a, (mkt_sel)
-    cp #MARKET_OFFER_COUNT
+    cp #MARKET_ROW1_COUNT
     jr nc, mub_locked                ;; already on row 2: no-op
     cp #2
     ld a, #MARKET_ITEM_REMOVE
@@ -765,7 +903,7 @@ mub_up:
     or a
     jr z, mub_space
     ld a, (mkt_sel)
-    cp #MARKET_OFFER_COUNT
+    cp #MARKET_ROW1_COUNT
     jr c, mub_locked                  ;; already on row 1: no-op
     cp #MARKET_ITEM_LEAVE
     ld a, #0
@@ -790,11 +928,66 @@ mub_space:
     jr z, mub_do_remove
     cp #MARKET_ITEM_LEAVE
     jr z, mub_do_leave
+    cp #MARKET_ITEM_POTION
+    jp z, mkt_buy_potion
     jp mkt_buy_card
 mub_do_remove:
     jp mkt_enter_remove_picker
 mub_do_leave:
     jp mkt_leave
+
+;;-----------------------------------------------------------------
+;; mkt_buy_potion (internal)
+;;   mkt_sel == MARKET_ITEM_POTION: buys the potion offer if affordable
+;;   and not already sold. Mirrors mkt_buy_card's exact structure (sold-
+;;   check, gold-check, deduct, mark sold) per Task 7's brief, except the
+;;   inventory-full case (game_run_add_potion returns carry set when
+;;   run_potions' 3 slots are all full): shows mkt_s_msg_inventory_full
+;;   and does NOT deduct gold or mark the offer sold — checked BEFORE any
+;;   gold is spent, unlike a card (which can never fail game_run_add_card
+;;   the same way, since run_deck has no capacity limit).
+;;   Modified: AF, BC, DE, HL
+mkt_buy_potion:
+    ld a, (mkt_potion_sold)
+    or a
+    jr z, mbp_check_gold
+    ld hl, #mkt_s_msg_sold
+    jp mkt_show_msg
+mbp_check_gold:
+    ld hl, (run_gold)
+    ld b, #0
+    ld a, l
+    sub #POTION_MARKET_PRICE
+    ld a, h
+    sbc a, b
+    jr nc, mbp_afford                ;; run_gold >= POTION_MARKET_PRICE
+    ld hl, #mkt_s_msg_no_gold
+    jp mkt_show_msg
+mbp_afford:
+    ld a, (mkt_potion_id)
+    call game_run_add_potion         ;; carry set: inventory full, nothing
+                                      ;; added -- must not spend gold/mark
+                                      ;; sold below
+    jr c, mbp_full
+
+    ld a, #POTION_MARKET_PRICE
+    neg                               ;; a = -price mod 256, carry set
+    ld l, a
+    sbc a, a                          ;; a = 0xFF (carry set, price!=0)
+    ld h, a                           ;; hl = -POTION_MARKET_PRICE, sign-
+                                       ;; extended to 16 bits
+    call game_run_add_gold
+
+    ld a, #1
+    ld (mkt_potion_sold), a
+
+    call game_combat_draw_topbar
+    call mkt_draw_potion_slot
+    call mkt_clear_msg
+    jp mkt_draw_desc
+mbp_full:
+    ld hl, #mkt_s_msg_inventory_full
+    jp mkt_show_msg
 
 ;;-----------------------------------------------------------------
 ;; mkt_buy_card (internal)
