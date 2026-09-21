@@ -41,12 +41,15 @@ REWARD_CARD_X0   = 11     ;; bytes — was 16, then 14 (-2 bytes), then 11
                           ;; No longer flush against the left border
                           ;; column (assets/maps/generic.tmx) — centring
                           ;; wins over that per user direction.
-REWARD_CARD_SPACING = 14 ;; bytes between EACH of the 4 options (3 cards +
-                          ;; SKIP) — same spacing for all 4, per user
-                          ;; direction. Was 20; tightened so the 4 options
-                          ;; sit further from the right border: last slot
-                          ;; (SKIP, index 3) now at 4+54=58, ends at 66,
-                          ;; comfortably inside the border at byte 76.
+REWARD_CARD_SPACING = 14 ;; bytes between EACH of the 3 cards — same
+                          ;; spacing throughout, per user direction. Was
+                          ;; 20; tightened so the cards sit further from
+                          ;; the right border. SKIP's own x is no longer
+                          ;; derived from this constant — it's computed at
+                          ;; runtime (reward_skip_x, set in
+                          ;; game_reward_draw_all) since it shifts
+                          ;; depending on whether a potion dropped, see
+                          ;; REWARD_SKIP_IMG_X/REWARD_SKIP_IMG_X_DROP below.
 
 ;; Full-page layout, top to bottom, per user direction: topbar, "REWARD"
 ;; title (sky blue, centred), then "GOLD FOUND: n", then a centred "CHOOSE
