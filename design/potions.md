@@ -1,8 +1,8 @@
-# DeckTower — Catálogo de pociones (borrador)
+# DeckTower — Catálogo de pociones
 
-Inventario limitado (~2-3 slots). Se consiguen en combate (drop aleatorio) y en mercado. Uso libre dentro o fuera de combate según tipo.
+Inventario limitado a 3 slots. Se consiguen en combate (drop aleatorio: 25% normal, 50% élite, 100% jefe — solo si hay hueco en el inventario) y en mercado (25 oro, 5ª oferta junto a las 4 cartas). Uso libre dentro o fuera de combate según tipo.
 
-Estado: **borrador, pendiente de revisión**.
+Estado: **implementado** (`game/potions_data.s`, `game/run.s`, `game/combat.s`, `game/inventory.s`, `game/market.s`, `game/reward.s`).
 
 ---
 
@@ -19,8 +19,3 @@ Estado: **borrador, pendiente de revisión**.
 
 ---
 
-## Pendiente de revisión
-
-- Número de slots definitivo (2 o 3) — pendiente decisión de balance/UI
-- Probabilidad de drop tras combate normal/élite/jefe
-- Precio en mercado (usar escala reducida ya definida para pociones: ~20-25 oro)

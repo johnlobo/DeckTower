@@ -18,7 +18,7 @@
 
 .area _DATA
 
-_game_version_string: .asciz " DECKTOWER V.262"
+_game_version_string: .asciz " DECKTOWER V.263"
 
 ;; 0=map, 1=combat, 2=reward, 4=rest, 5=event, 6=chest, 7=market,
 ;; APP_STATE_MENU(8)=main menu (game/menu.h.s). Debounced separately from
