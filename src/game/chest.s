@@ -30,6 +30,14 @@
 
 chest_card_id: .db 0     ;; valid only when chest_got_card is set
 chest_got_card: .db 0
+chest_inv_was_open: .db 0  ;; set while the inventory overlay is open from
+                            ;; this screen; game_chest_update waits for a
+                            ;; full key-release after it closes before
+                            ;; re-arming its own "any key confirms" check
+                            ;; (whole-branch review finding: without this,
+                            ;; the same Esc press that closed the overlay
+                            ;; was still physically held on the very next
+                            ;; frame and instantly confirmed the chest node)
 
 chest_s_title:  .asciz "CHEST"
 chest_s_found_prefix: .asciz "FOUND "
@@ -200,10 +208,21 @@ cdr_hint:
 ;;  Modified: AF, BC, DE, HL
 ;;
 game_chest_update::
+    ld a, (chest_inv_was_open)
+    or a
+    jr z, gcu_check_i
+    call cpct_isAnyKeyPressed_asm  ;; wait for full release before this
+    ret nz                         ;; screen's "any key confirms" re-arms
+    xor a
+    ld (chest_inv_was_open), a
+    ret
+gcu_check_i:
     ld hl, #Key_I
     call cpct_isKeyPressed_asm
     or a
     jr z, gcu_no_inventory
+    ld a, #1
+    ld (chest_inv_was_open), a
     call game_inventory_open
     ret
 gcu_no_inventory:

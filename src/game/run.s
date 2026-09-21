@@ -221,6 +221,14 @@ grrp_advance:
     inc hl
     djnz grrp_advance
 grrp_at:
+    ld a, (hl)
+    cp #POTION_EMPTY  ;; guard: a caller with a stale index (whole-branch
+                      ;; review finding, see combat.s's gc_potion_confirm)
+                      ;; must not desync run_potion_count below the real
+                      ;; occupied-slot count -- that would permanently
+                      ;; disable post-combat drop rolls (app.s compares
+                      ;; run_potion_count against POTION_INVENTORY_MAX).
+    ret z
     ld (hl), #POTION_EMPTY
     ld a, (run_potion_count)
     dec a

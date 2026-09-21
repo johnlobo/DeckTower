@@ -100,7 +100,11 @@ INVENTORY_ICON_X2 = INVENTORY_ICON_X1+8
 ;; own (ORIGINAL, pre-resize) left edge — was BOX_X+1 in the 38B-wide box;
 ;; BOX_X moved 1B left, so +2 here keeps the ABSOLUTE column unchanged.
 INVENTORY_TEXT_X = INVENTORY_BOX_X+2
-INVENTORY_TEXT_W = 36   ;; bytes available for text = BOX_W(38) - 1B left
-                         ;; margin - 1B right margin; longest name (34B) fits
+INVENTORY_TEXT_W = 36   ;; bytes available for text — computed against the
+                         ;; box's ORIGINAL 38B width (BOX_W is now 39B,
+                         ;; grown 1B on the left, see INVENTORY_BOX_X/W
+                         ;; above; this value was intentionally NOT bumped
+                         ;; to 37 since 36 already covers the longest name,
+                         ;; 34B, with margin to spare)
 INVENTORY_DESC_Y = INVENTORY_BOX_Y+41
 INVENTORY_HINT_Y = INVENTORY_DESC_Y+12

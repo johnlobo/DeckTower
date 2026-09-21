@@ -58,7 +58,7 @@ Estado: **en definición**. Este documento se va completando en vivo durante la 
 - Energía por turno: 3. Mano robada por turno: 5 cartas (StS clásico).
 
 ### Pociones, maldiciones, reliquias
-- Pociones: inventario limitado (~2-3 slots), uso libre dentro o fuera de combate según tipo de poción.
+- Pociones: inventario limitado a 3 slots, uso libre dentro o fuera de combate según tipo de poción. Implementado — ver [design/potions.md](design/potions.md).
 - Maldiciones: se pueden quitar del mazo pagando en mercado, igual que deck-thinning normal (sin caso especial).
 - Reliquias: mayormente modificadores numéricos simples (flags/valores en estado de partida), sin sistema de hooks/eventos complejo.
 
@@ -70,7 +70,7 @@ Estado: **en definición**. Este documento se va completando en vivo durante la 
 - Vista completa del grafo del nivel en pantalla (~5-6 columnas visibles a la vez). Cursor salta entre nodos conectados alcanzables desde la posición actual (izquierda/derecha entre columnas, arriba/abajo dentro de la ramificación).
 
 ### Economía
-- Precios de mercado (escala reducida, run corta de 3 niveles): carta común ~25, poco común ~40, rara ~75, poción ~20-25, eliminar carta ~40 (creciente cada uso).
+- Precios de mercado (escala reducida, run corta de 3 niveles): carta común ~25, poco común ~40, rara ~75, poción 25 (fijo), eliminar carta ~40 (creciente cada uso).
 - Oro por combate: normal 5-10, élite 15-20, jefe 40-50.
 - Reliquias: catálogo total ~10.
 - Loot table de cofres: 50% oro (15-35), 35% carta (rareza por pesos normales), 15% reliquia.
@@ -99,7 +99,7 @@ Estado: **en definición**. Este documento se va completando en vivo durante la 
 - [design/cards.md](design/cards.md) — catálogo borrador de cartas (mazo inicial + 40 adquiribles)
 - [design/enemies.md](design/enemies.md) — catálogo de enemigos, aprobado (25 distintos: 15 normales, 6 élite, 3 jefes de nivel, 1 jefe final)
 - [design/relics.md](design/relics.md) — catálogo borrador de reliquias (10)
-- [design/potions.md](design/potions.md) — catálogo borrador de pociones (8)
+- [design/potions.md](design/potions.md) — catálogo de pociones (8), implementado
 - [design/curses.md](design/curses.md) — catálogo borrador de maldiciones (6)
 - [design/events.md](design/events.md) — catálogo borrador de enigmas/eventos (10)
 

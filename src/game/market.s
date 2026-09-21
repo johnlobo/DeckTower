@@ -217,8 +217,8 @@ mkt_item_x:
     jr nc, mix_row2
     ld b, a
     ld a, #MARKET_CARD_SPACING
-    ;; a*b via repeated add — MARKET_OFFER_COUNT is tiny (4), not worth
-    ;; sys_util_h_times_e's setup cost here
+    ;; a*b via repeated add — MARKET_ROW1_COUNT is tiny (5, 4 cards + 1
+    ;; potion), not worth sys_util_h_times_e's setup cost here
     ld c, #0
 mix_mul_loop:
     ld e, a

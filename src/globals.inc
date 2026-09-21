@@ -246,7 +246,7 @@
 .globl _s_small_numbers_00
 .globl _s_arrow
 .globl _s_topbar_icons_0
-.globl _s_potions_0   ;; THROWAWAY placeholder art, see game/ui.s's own comment
+.globl _s_potions_0   ;; assets/sprites/potions.png (8 real 12x16px frames)
 .globl game_draw_potion_slots
 
 ;; game/run.s

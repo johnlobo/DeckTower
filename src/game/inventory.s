@@ -437,6 +437,15 @@ giu_space:
     ld iy, #pc_state
     call sys_bytecode_run
 
+    ;; Defensive hygiene (whole-branch review finding): only Cantimplora
+    ;; (OP_HEAL) is reachable out of combat today, so sys_bytecode_pending_
+    ;; draw can't actually be nonzero here yet — but nothing consumes it on
+    ;; this path (there's no hand to draw into anyway), so a future
+    ;; out-of-combat OP_DRAW potion would silently leak the count into
+    ;; whatever combat runs next. Clear it unconditionally.
+    xor a
+    ld (sys_bytecode_pending_draw), a
+
     ld a, (inv_sel)
     call game_run_remove_potion
     call inv_draw_icons

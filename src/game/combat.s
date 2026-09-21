@@ -1845,6 +1845,15 @@ gchu_check:
     call cpct_isKeyPressed_asm
     or a
     jr z, gchu_no_toggle
+    call game_combat_cancel_targeting  ;; no-op if not aiming; otherwise
+                                        ;; clears combat_targeting AND
+                                        ;; combat_pending_potion_slot before
+                                        ;; the toggle below — without this,
+                                        ;; P during an armed potion aim left
+                                        ;; a stale pending slot that a later
+                                        ;; card Space-confirm would silently
+                                        ;; consume instead of playing the
+                                        ;; card (whole-branch review finding)
     ld a, (combat_potion_focus)
     xor #1
     ld (combat_potion_focus), a
@@ -1970,7 +1979,9 @@ gpru_space:
     add hl, de
     ld a, (hl)
     cp #POTION_EMPTY
-    jr z, gpru_locked             ;; empty slot: consume the press, no-op
+    jp z, gpru_locked             ;; empty slot: consume the press, no-op
+                                   ;; (jp: gpru_use_now grew past jr's
+                                   ;; ±127-byte range, CLAUDE.md gotcha)
 
     ld (gc_potion_id_scratch), a
     call gc_potion_is_single_target
@@ -2021,6 +2032,18 @@ gpru_target_ok:
 
     ld a, (gc_potion_slot_scratch)
     call game_run_remove_potion
+
+    ld a, (sys_bytecode_pending_draw)  ;; same OP_DRAW consume as
+    or a                                ;; gc_potion_confirm above --
+    jr z, gpru_no_draw                  ;; whole-branch review finding
+    ld b, a
+    call gc_draw_cards
+    xor a
+    ld (sys_bytecode_pending_draw), a
+    call gc_erase_hand_area
+    call game_combat_render_hand
+gpru_no_draw:
+
     call game_draw_potion_slots
     call game_combat_draw_hud
     call game_combat_draw_topbar
@@ -2049,6 +2072,21 @@ gc_potion_confirm:
     ld d, #0
     add hl, de
     ld a, (hl)
+    cp #POTION_EMPTY  ;; defensive: a stale combat_pending_potion_slot
+                      ;; (whole-branch review finding) could point at a
+                      ;; slot that's since been emptied by something else
+                      ;; (e.g. used via the out-of-combat inventory
+                      ;; overlay mid-combat is impossible, but a second
+                      ;; stale P-toggle race is the class of bug this
+                      ;; guards against). Bail out clean instead of
+                      ;; indexing gc_potion_bytecode with garbage.
+    jr nz, gpc_have_id
+    xor a
+    ld (combat_targeting), a
+    ld a, #0xFF
+    ld (combat_pending_potion_slot), a
+    ret
+gpc_have_id:
     ld hl, #gc_potion_bytecode
     add a, a
     ld e, a
@@ -2074,6 +2112,17 @@ gpc_target_ok:
     ld (combat_pending_potion_slot), a
     ld a, (gc_potion_slot_scratch)
     call game_run_remove_potion
+
+    ld a, (sys_bytecode_pending_draw)  ;; Aliento de Niebla (OP_DRAW) --
+    or a                                ;; same consume-the-counter contract
+    jr z, gpc_no_draw                   ;; as the card path (gcps_no_draw),
+    ld b, a                             ;; whole-branch review finding: left
+    call gc_draw_cards                  ;; unconsumed, the draw silently
+    xor a                               ;; never happened and leaked into
+    ld (sys_bytecode_pending_draw), a   ;; the next card played instead
+    call gc_erase_hand_area
+    call game_combat_render_hand
+gpc_no_draw:
 
     call game_draw_potion_slots
     call game_combat_draw_target_arrow

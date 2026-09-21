@@ -184,9 +184,11 @@ Z80CCLINKARGS := -mz80 --no-std-crt0 -Wl-u \
                   -l$(CPCT_LIB)
 
 # *** _DATA LINKS INSIDE THE 0x4000-0x7FFF BANKING WINDOW. *** Since this
-# branch shrank _CODE (sprite-to-bank migration), plain _DATA lands at
-# ~0x4568-0x4F06, inside the window sys_mem_copy_to/from_bank page banks
-# through. That is safe ONLY because every such call pages a bank in, copies,
+# branch shrank _CODE (sprite-to-bank migration), plain _DATA lands well
+# inside 0x4000-0x7FFF and STRADDLES 0x8000 as more code/data has landed
+# since (verified against obj/DeckTower.map at any given build — don't
+# trust a specific address here, it moves; the point is it starts inside
+# the window). That is safe ONLY because every bank-copy call pages a bank in, copies,
 # and pages back out within one DI-protected stub call — nothing reads or
 # writes _DATA while a bank is left paged in. Every bank staging buffer below
 # is therefore its OWN -Wl-b-pinned area, never plain _DATA and never
