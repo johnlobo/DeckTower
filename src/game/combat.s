@@ -2085,7 +2085,9 @@ gc_potion_confirm:
     ld (combat_targeting), a
     ld a, #0xFF
     ld (combat_pending_potion_slot), a
-    ret
+    jp game_combat_draw_target_arrow  ;; every other exit path redraws
+                                       ;; this; the arrow could otherwise
+                                       ;; linger on screen for a frame
 gpc_have_id:
     ld hl, #gc_potion_bytecode
     add a, a
